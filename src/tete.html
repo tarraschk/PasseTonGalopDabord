@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PasseTonGalopDabord</title>
+<meta name="description" content="Tu veux sauter ? Passe ton Galop d'abord. Un jeu en 3D pour réviser la théorie des Galops d'équitation, du Galop 1 au Galop 7, et gagner ses parcours d'obstacles.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6fbdec" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#142146" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="PasseTonGalopDabord"><meta property="og:description" content="Tu veux sauter ? Passe ton Galop d'abord. Le jeu en 3D pour réviser les sept Galops.">
+<meta property="og:url" content="https://tarraschk.github.io/PasseTonGalopDabord/"><meta property="og:image" content="https://tarraschk.github.io/PasseTonGalopDabord/icones/apercu.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="64x64" href="icones/icone-64.png"><link rel="apple-touch-icon" href="icones/icone-180.png"><meta name="apple-mobile-web-app-title" content="PasseTonGalop">
+<style>
+@font-face{font-family:'Sofia Sans';font-weight:400;font-display:swap;src:url(polices/sofia-sans-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:'Sofia Sans';font-weight:500;font-display:swap;src:url(polices/sofia-sans-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Sofia Sans';font-weight:600;font-display:swap;src:url(polices/sofia-sans-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Sofia Sans';font-weight:700;font-display:swap;src:url(polices/sofia-sans-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Sofia Sans Condensed';font-weight:600;font-display:swap;src:url(polices/sofia-sans-condensed-latin-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Sofia Sans Condensed';font-weight:700;font-display:swap;src:url(polices/sofia-sans-condensed-latin-700-normal.woff2) format('woff2')}
+@font-face{font-family:'Sofia Sans Condensed';font-weight:800;font-display:swap;src:url(polices/sofia-sans-condensed-latin-800-normal.woff2) format('woff2')}
+/* Idée : une carrière en plein soleil. Les noms sont des plaques émaillées, la progression une barre d'obstacle. Jaune = bonne partie, rouge = barre tombée. */
+:root{color-scheme:light dark;
+--ciel:light-dark(#6fbdec,#142146);--horizon:light-dark(#d9f0fc,#3b5390);--brume:light-dark(rgb(200 231 249/.88),rgb(25 40 84/.8));--fond:light-dark(#fff,#0f1935);--carte:light-dark(#fff,#18244c);--encre:light-dark(#14224a,#eef2ff);--doux:light-dark(#4a5679,#b1bcde);--ligne:light-dark(#cfd8ee,#33437a);
+--cobalt:light-dark(#1c3f9f,#4a74e6);--cobalt2:light-dark(#122c74,#2b4db0);--rouge:light-dark(#d02d26,#f0574c);--jaune:#ffd02e;--paille:light-dark(#fbe29a,#2a3a6c);
+--sable:light-dark(#e6c88f,#6b5b4b);--herbe:light-dark(#93c26c,#22402f);--allee:light-dark(#abd384,#2b4f3a);--colline:light-dark(#a8d1a8,#24405a);--arbre1:light-dark(#4c8f4b,#1b3a2a);--arbre2:light-dark(#8cbd58,#2d5638);--tronc:light-dark(#7c5b3c,#3a2c21);--lice:light-dark(#fff,#c3cde8);--nuage:light-dark(#fff,#41568e);--studio:light-dark(#a3d6f3,#25366c);--bois:light-dark(#b57d48,#77543a);--trait:light-dark(#7c5b2c,#d6c3a2);--feutre:light-dark(#1f3f63,#13233f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:16px;height:100%}
+body{margin:0;min-height:100%;background:var(--fond);color:var(--encre);font:16px/1.5 'Sofia Sans',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+h1,h2,h3,.plaque,.nb{font-family:'Sofia Sans Condensed','Sofia Sans','Arial Narrow',system-ui,sans-serif;line-height:1.05;margin:0;text-wrap:balance}p{margin:0}a{color:inherit}
+button,select,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0;padding:0}[hidden]{display:none!important}:focus-visible{outline:3px solid var(--jaune);outline-offset:2px;box-shadow:0 0 0 2px #14224a}h1:focus,h2:focus,main:focus{outline:0;box-shadow:none}
+.bande{padding:clamp(32px,5vw,68px) max(5vw,16px)}.bande>*{max-width:1240px;margin-inline:auto}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:10px 22px;border-radius:10px;background:var(--cobalt);color:#fff;font-weight:700;text-decoration:none}.btn.clair{background:var(--carte);color:var(--encre);box-shadow:inset 0 0 0 2px var(--ligne)}
+.plaque{display:inline-block;padding:9px 14px 8px;border-radius:8px;border:2px solid #fff;background:linear-gradient(#2b57c6,#173a97);color:#fff;font-weight:700;font-size:19px;box-shadow:0 0 0 1.5px #112a6d,0 3px 8px rgb(10 20 60/.28),inset 0 1px 0 rgb(255 255 255/.4);text-align:center}
+.perche{height:10px;border-radius:5px;background:light-dark(#e3e9f6,#33437a);overflow:hidden}.perche i{display:block;height:100%;border-radius:5px;background:repeating-linear-gradient(90deg,#d02d26 0 14px,#fff 14px 28px);box-shadow:inset 0 0 0 1px #a8231d;transition:width .4s}
+.vue{position:relative;overflow:hidden;background:var(--ciel)}.vue3d{position:absolute;inset:0;width:100%!important;height:100%!important;display:block;outline:0}.pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>

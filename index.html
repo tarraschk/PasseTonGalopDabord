@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>PasseTonGalopDabord</title>
+<meta name="description" content="Tu veux sauter ? Passe ton Galop d'abord. Un jeu en 3D pour réviser la théorie des Galops d'équitation, du Galop 1 au Galop 7, et gagner ses parcours d'obstacles.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#6fbdec" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#142146" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website"><meta property="og:locale" content="fr_FR"><meta property="og:title" content="PasseTonGalopDabord"><meta property="og:description" content="Tu veux sauter ? Passe ton Galop d'abord. Le jeu en 3D pour réviser les sept Galops.">
+<meta property="og:url" content="https://tarraschk.github.io/PasseTonGalopDabord/"><meta property="og:image" content="https://tarraschk.github.io/PasseTonGalopDabord/icones/apercu.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="64x64" href="icones/icone-64.png"><link rel="apple-touch-icon" href="icones/icone-180.png"><meta name="apple-mobile-web-app-title" content="PasseTonGalop">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="accueil">
+<header class="hero">
+  <div class="vue" id="vue-accueil"></div>
+  <div class="haut"><a class="marque" href="#accueil-haut"><svg viewBox="0 0 26 30" aria-hidden="true"><path d="M13 1.6v4.2M9.4 1.6h7.2M13 5.8C6 5.8 3 12 3 18.5c0 3 .8 5.6 1.6 7.4M13 5.8c7 0 10 6.2 10 12.7 0 3-.8 5.6-1.6 7.4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><rect x="2.4" y="24.6" width="21.2" height="4.4" rx="2" fill="#d02d26"/></svg><span>PasseTonGalopDabord</span></a><nav aria-label="Sections"><a href="#ateliers">Ateliers</a><a href="#galops">Galops</a></nav></div>
+  <div class="dit" id="accueil-haut"><h1>Tu veux sauter ?<br>Passe ton Galop d'abord.</h1><p>Sept Galops à valider, sept parcours d'obstacles à ouvrir.</p></div>
+  <form class="depart" id="depart"><select id="niv" aria-label="Galop que tu prépares"></select><button class="btn" id="go">S'entraîner</button><button class="btn clair" type="button" id="passer">Passer l'examen</button><button class="btn clair" type="button" id="sauter">Sauter</button></form>
+</header>
+<div class="ecurie"><fieldset id="choix-robe"><legend>Sa robe</legend></fieldset><fieldset id="choix-tapis"><legend>Tes couleurs</legend></fieldset><p id="mot" aria-live="polite"></p></div>
+<section class="bande" id="ateliers"><div><h2>Les ateliers</h2><p class="intro">Fais tourner le modèle, touche une partie pour la découvrir, puis entraîne-toi à la trouver, à la nommer et à replacer les plaques.</p></div><div class="groupes"><div id="groupe-bas"><h3>Les bases, dès le Galop 1</h3><ul class="cartes" id="cartes"></ul></div><div id="groupe-haut"><h3>Pour les Galops 4 à 7</h3><ul class="cartes" id="cartes-hautes"></ul></div></div></section>
+<section class="bande" id="galops"><div><h2>Tes sept Galops</h2><p class="intro">Avec 16 bonnes réponses sur 20 à l'examen, un Galop est validé. Il ouvre son parcours d'obstacles et donne une nouvelle robe à ton cheval.</p></div><ul class="dossards" id="dossards"></ul></section>
+<section class="bande" id="examen"><div class="deux"><div><h2>L'examen</h2><p class="intro">Vingt obstacles, tous du niveau choisi : des questions de théorie, des parties à trouver et à nommer et, dès le Galop 4, des questions d'oral. Seize barres en place à la fin, et ton Galop est validé.</p><form id="form-examen"><select id="niv-examen" aria-label="Galop de l'examen"></select><button class="btn">Passer l'examen</button></form></div><svg viewBox="0 0 520 230" role="img" aria-label="Un obstacle rouge et blanc"><g id="dessin-obstacle"></g></svg></div></section>
+<footer class="bande"><div class="large"><div><h2>D'où viennent les contenus</h2><p>Le découpage par niveau suit le <a href="https://www.ffe.com/system/files/cavalier/documents/pdf/PROGRAMME_OFFICIEL_GALOPS_CAVALIER_1a7_PAR_MODULE.pdf">programme officiel des Galops 1 à 7</a>. La fédération ne publie pas de liste de questions : chaque enseignant choisit les siennes. Celles-ci ont été écrites pour ce jeu, à partir du programme. En cas de doute, ton moniteur a raison.</p></div><div><h2>Un jeu indépendant</h2><p>Ce jeu n'est pas affilié à la Fédération française d'équitation. Galop® est une marque de la FFE, citée ici pour dire à quoi tu te prépares. Un Galop validé ici ne donne aucun diplôme et ne remplace pas la pratique.</p></div><div><h2>Tes progrès</h2><p id="ou-progres">Ils sont gardés dans ce navigateur, et nulle part ailleurs.</p><p style="margin-top:8px"><button id="effacer" style="text-decoration:underline;min-height:44px">Remettre mes progrès à zéro</button></p></div></div></footer>
+</div>
+<div id="app" hidden></div>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/controls/OrbitControls.js":"./lib/OrbitControls.js"}}</script>
+<script type="module" src="jeu.js"></script>
+</body>
+</html>
