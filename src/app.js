@@ -284,4 +284,4 @@ function route() { const h = decodeURIComponent(location.hash.slice(1)); surTape
 addEventListener('hashchange', route); route();
 
 // ---------- hors connexion : l'essentiel tout de suite, le reste des modèles une fois la page tranquille
-if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => { const c = navigator.connection; if (!c?.saveData && c?.type !== 'cellular') setTimeout(() => r.active?.postMessage('tout'), 9000); }).catch(() => { });
+if ('serviceWorker' in navigator && isSecureContext && self === top) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => { const c = navigator.connection; if (!c?.saveData && c?.type !== 'cellular') setTimeout(() => r.active?.postMessage('tout'), 9000); }).catch(() => { });
