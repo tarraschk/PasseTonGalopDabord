@@ -4,7 +4,7 @@ const CACHE = 'ptgd-__VERSION__', TOUT = __FICHIERS__;
 const COEUR = TOUT.filter(f => !/^(modeles|img|icones)\//.test(f) || /^modeles\/(cheval|selle|filet|cavalier)\.json$/.test(f));
 const FIXE = /\/(modeles|img|icones|lib|polices)\//;
 
-self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(COEUR.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(COEUR.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('ptgd-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 
 // la page demande le reste des modèles quand elle est tranquille
