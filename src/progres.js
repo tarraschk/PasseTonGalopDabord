@@ -103,14 +103,14 @@ function bilan() {
   touches = null;
   const r=run, {t,b,f,xp,admis,deja,atteint}=enregistrer(r), n=r.niv;
   const m=page('fin'), success=r.exam?admis:r.lecon?b>=4:b>=.8*t;
-  const titre=r.exam?(admis?'Galop '+n+' validé !':'Encore un effort !'):
-    r.lecon?(b===5?'Leçon parfaite !':success?'Leçon réussie !':'On réessaie ?'):
-    f===0?'Tout juste !':'Séance terminée';
-  const conseil=r.exam?(admis?(deja?'Galop validé à nouveau.':'Nouvelle robe gagnée pour ton cheval · '+ROBES.find(x=>x.id===RECOMPENSE[n]).nom):
-    (deja?'Ton Galop reste validé. ':'')+'Il faut 16 bonnes réponses sur 20.') :
+  const titre=r.exam?(admis?'Examen blanc réussi':'Examen à reprendre'):
+    r.lecon?(b===5?'Leçon sans faute':success?'Leçon validée':'Leçon à reprendre'):
+    f===0?'Séance sans faute':'Séance terminée';
+  const conseil=r.exam?(admis?(deja?'Tu as confirmé ton niveau sur cet examen blanc.':'Nouvelle robe disponible dans ton écurie · '+ROBES.find(x=>x.id===RECOMPENSE[n]).nom):
+    (deja?'Ton meilleur résultat est conservé. ':'')+'Il faut 16 bonnes réponses sur 20.') :
     r.lecon&&!success?'Il te faut 4 bonnes réponses pour valider cette leçon.':
-    atteint?'Objectif du jour atteint !':f?'Retrouve tes erreurs dans Réviser.':'Tu peux continuer à ton rythme.';
-  m.append(el('img',{src:'img/'+(success?'bravo':'revoir')+'.svg',alt:''}),
+    atteint?'Objectif du jour atteint.':f?'Retrouve tes erreurs dans Réviser.':'Tu peux continuer à ton rythme.';
+  m.append(success ? gravure() : ic('reviser'),
     el('p',{class:'rubrique'},r.titre),el('h1',{tabIndex:-1},titre),
     el('div',{class:'gains'},el('span',{html:pic('cible')+b+' / '+t}),
        el('span',{html:pic('xp')+'+'+xp+' XP'}), el('span',{html:pic('feu')+joursDeSuite()+' j'})),
@@ -128,7 +128,7 @@ function bilan() {
       else if (!valide(n)) action('Passer l’examen',()=>passer(n,'accueil'));
       else if(n<7) action('Découvrir le Galop '+(n+1),()=>aller('galop-'+(n+1)));
     }
-    action('Rejouer la leçon',()=>demarrer(n,i));
+    action('Refaire la leçon',()=>demarrer(n,i));
   } else if (/^examen[1-7]$/.test(cle)) {
     if (admis) action('Voir mon écurie',()=>aller('ecurie'));
     if (admis && n<7) action('Découvrir le Galop '+(n+1),()=>aller('galop-'+(n+1)));

@@ -1,13 +1,13 @@
 {
   "name": "Passe ton Galop d’abord",
   "short_name": "PasseTonGalop",
-  "description": "Prépare les Galops 1 à 7 avec Pomelo. 56 leçons courtes, des ateliers en 3D, des révisions et des examens blancs.",
+  "description": "Prépare les Galops 1 à 7 à ton rythme. 56 leçons courtes, des ateliers en 3D, des révisions et des examens blancs.",
   "lang": "fr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f9f8",
-  "theme_color": "#ffffff",
+  "background_color": "#f8f9f6",
+  "theme_color": "#173d34",
   "categories": [
     "education",
     "games",

@@ -2081,8 +2081,8 @@ function progressionQuiz() {
 }
 let touches = null; addEventListener('keydown', e => { if (!touches || e.repeat || e.target.matches('input,select') || $('.panneau[inert]')) return; if (e.key === 'Enter' && $('.suite .btn') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('.suite .btn').click(); } else if (/^[1-4]$/.test(e.key)) $$('.choix button')[e.key - 1]?.click(); });
 function parcours() { if (!run) return aller('accueil', true); if (run.i >= run.qs.length) return bilan(); const q = run.qs[run.i], txt = ['qcm', 'multi', 'oral'].includes(q.k), m = page('app' + (txt ? ' texte' : '')), vue = el('div', { class: 'vue' }), pan = el('div', { class: 'panneau' }); touches = true;
-  m.append(el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Quitter la séance', onclick: () => { const r = run.retour; run = null; aller(r === 'equiper' ? 'ateliers' : r); }, html: ico('fermer') }), progressionQuiz(), el('span', { style: 'font-weight:700;min-width:44px;text-align:right' }, compte())), vue, pan); if (txt) vue.append(el('img',{src:'img/'+(q.k==='oral'?'pomelo':'revoir')+'.svg',alt:''}));
-  const o = origine(q); if (o) pan.append(el('p', { class: 'niveau' }, el('b', {}, run.niv && o[0] < run.niv ? `Rappel du Galop ${o[0]}` : `Galop ${o[0]}`), `, ${o[1][0].toLowerCase() + o[1].slice(1)}`)); // Les consignes restent visibles pendant le chargement, mais une question
+  m.append(el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Quitter la séance', onclick: () => { const r = run.retour; run = null; aller(r === 'equiper' ? 'ateliers' : r); }, html: ico('fermer') }), progressionQuiz(), el('span', { style: 'font-weight:700;min-width:44px;text-align:right' }, compte())), vue, pan);
+  const o = origine(q); if (o) pan.append(el('p', { class: 'niveau' }, el('b', {}, run.niv && o[0] < run.niv ? `Rappel du Galop ${o[0]}` : `Galop ${o[0]}`), ` · ${o[1]}`)); // Les consignes restent visibles pendant le chargement, mais une question
   // visuelle ne peut pas être validée avant l'apparition de son modèle.
   if (!txt) pan.inert = true;
   jeu[q.k](q, vue, pan).then(() => {
@@ -2102,7 +2102,7 @@ function suite(ok, titre, texte, pan) {
     r.i++; parcours();
   }}, i+1===r.qs.length?'Voir mon résultat':'Continuer');
   const carte=el('div',{class:'suite '+(ok?'ok':'ko'),role:'status'},
-    el('b',{},titre||(ok?'Bien joué !':'À retenir')),texte&&el('p',{},texte),b);
+    el('b',{},titre||(ok?'Réponse correcte':'À retenir')),texte&&el('p',{},texte),b);
   pan.append(carte);
   carte.scrollIntoView({block:'nearest'});
   memoriserLecon(r);
@@ -2331,12 +2331,12 @@ const jeu = {
         pan.replaceChildren(el('ol', { class: 'solution-os' }, sel.map(({ p }, i) =>
           el('li', { class: mis[i] === p.id ? 'juste' : 'faux' }, maj1(p.nom)))));
       }
-      suite(!f, f ? (f > 1 ? f + ' erreurs' : 'À revoir') : 'Bravo !',
+      suite(!f, f ? (f > 1 ? f + ' erreurs' : 'À revoir') : 'Repères bien placés',
         f ? os ? 'Les bonnes réponses sont indiquées. En rouge, les os à revoir.' : 'En rouge, les plaques que tu avais mal placées. Elles sont maintenant à leur place.' : 'Toutes les plaques sont au bon endroit.', pan);
     }
     dessine();
   },
-  async lettres(q, vue, pan) { pan.append(titreQ('Replace les huit lettres', 'Choisis une lettre, puis touche son panneau. L\'entrée est en bas.')); if (!await montrer(vue, 'carriere')) return; const vide = {}; for (const l in LETTRES) vide[l] = false; st.lettres(vide); let act = null; const mis = {}, pl = el('div', { class: 'plateau' }), val = el('button', { class: 'btn', hidden: true, onclick() { let f = 0; const c = {}; for (const l in LETTRES) { const ok = mis[l] === l; if (!ok) { f++; run.err.push({ q: qLettre(l), titre: 'Placer la lettre ' + l, rep: solution({ k: 'lettre' }) }); } c[l] = ok ? '#ffd02e' : '#ff8d84'; run.res.push(ok ? 1 : 0); noter('carriere:' + l, ok); } st.epingler([]); st.lettres(c); pl.remove(); actualiserQuiz(); surTape = null; suite(!f, f ? (f > 1 ? `${f} erreurs` : 'À revoir') : 'Bravo !', 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', pan); } }, 'Vérifier');
+  async lettres(q, vue, pan) { pan.append(titreQ('Replace les huit lettres', 'Choisis une lettre, puis touche son panneau. L\'entrée est en bas.')); if (!await montrer(vue, 'carriere')) return; const vide = {}; for (const l in LETTRES) vide[l] = false; st.lettres(vide); let act = null; const mis = {}, pl = el('div', { class: 'plateau' }), val = el('button', { class: 'btn', hidden: true, onclick() { let f = 0; const c = {}; for (const l in LETTRES) { const ok = mis[l] === l; if (!ok) { f++; run.err.push({ q: qLettre(l), titre: 'Placer la lettre ' + l, rep: solution({ k: 'lettre' }) }); } c[l] = ok ? '#ffd02e' : '#ff8d84'; run.res.push(ok ? 1 : 0); noter('carriere:' + l, ok); } st.epingler([]); st.lettres(c); pl.remove(); actualiserQuiz(); surTape = null; suite(!f, f ? (f > 1 ? `${f} erreurs` : 'À revoir') : 'Ordre correct', 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', pan); } }, 'Vérifier');
     const bs = melange(Object.keys(LETTRES)).map(l => el('button', { class: 'plaque', style: 'min-width:48px', 'aria-pressed': false, 'data-l': l, onclick() { act = act === l ? null : l; d(); } }, l)); const d = () => { bs.forEach(b => { b.style.visibility = Object.values(mis).includes(b.dataset.l) ? 'hidden' : ''; b.setAttribute('aria-pressed', b.dataset.l === act); }); st.epingler(Object.keys(mis).map(k => ({ lettre: k, el: el('div', { class: 'pin' }, el('button', { class: 'plaque', style: 'min-width:38px;font-size:19px', onclick() { delete mis[k]; d(); } }, mis[k])) }))); val.hidden = Object.keys(mis).length < 8; }; pl.append(...bs, val); pan.append(pl); surTape = (x, y) => { const h = st.toucher(x, y); if (h?.lettre && act) { mis[h.lettre] = act; act = null; d(); } }; },
   async equiper(q, vue, pan) { const l = q.l.map(i => EQUIPER.find(e => e.id === i)), mis = new Set(), rates = new Set(); let act = null; const info = el('p', { 'aria-live': 'polite' }, 'Choisis un équipement, puis touche l\'endroit où il va. L\'ordre compte.'), pl = el('div', { class: 'plateau' }); pan.append(titreQ('Équipe le cheval'), info, pl); if (!await montrer(vue, 'equiper')) return; vue.append(el('div', { class: 'outils' }, [['ensemble', 'Entier'], ['tete', 'Tête'], ['membres', 'Membres']].map(([v, t]) => el('button', { onclick: () => st.voir(v) }, t)))); const bs = melange(l).map(e => el('button', { class: 'plaque', 'aria-pressed': false, 'data-e': e.id, onclick() { act = act === e.id ? null : e.id; d(); } }, maj1(e.nom))), d = () => bs.forEach(b => { b.style.visibility = mis.has(b.dataset.e) ? 'hidden' : ''; b.setAttribute('aria-pressed', b.dataset.e === act); }); pl.append(...bs);
     const grp = { licol: 'licol', filet: 'filet', selle: ['panneau', 'faux-quartier', 'taquet', 'sanglons', 'quartier', 'couteau', 'petit-quartier', 'siege', 'etriviere', 'etrier', 'plancher'] }, vis = (n, b) => { const g = grp[n]; if (typeof g === 'string') st.gr[g].children.forEach(m => m.visible = b); else (g || [n]).forEach(x => (st.M[x] || []).forEach(m => m.visible = b)); }, rate = (e, t) => { if (!rates.has(e.id)) rates.add(e.id); info.replaceChildren(el('b', { style: 'color:var(--rouge)' }, 'À revoir. '), t); };
@@ -2345,7 +2345,7 @@ const jeu = {
         ? l.find(z => z !== e && !mis.has(z.id))
         : l.find(z => z.id === e.apres && !mis.has(z.id));
       if (avant) return rate(e, 'Avant, il faut ' + avant.nom + '.');
-      st.eteindre(); mis.add(e.id); act = null; e.show.forEach(n => vis(n, true)); if (e.hide) e.hide.forEach(n => vis(n, false)); st.maj(); if (st.R3) st.R3.shadowMap.needsUpdate = true; const bon = !rates.has(e.id); run.res.push(bon ? 1 : 0); noter('equiper:' + e.id, bon); if (!bon) run.err.push({ q, titre: maj1(e.nom), rep: `Se place ${e.ou}. ${e.def}` }); actualiserQuiz(); info.replaceChildren(el('b', {}, `${maj1(e.nom)}, ${e.ou}. `), e.def); d(); if (mis.size === l.length) { surTape = null; pl.remove(); info.remove(); suite(!rates.size, rates.size ? null : 'Prêt à monter !', 'Dernier contrôle : la sangle, puis les étriers à ta longueur.', pan); } }; }
+      st.eteindre(); mis.add(e.id); act = null; e.show.forEach(n => vis(n, true)); if (e.hide) e.hide.forEach(n => vis(n, false)); st.maj(); if (st.R3) st.R3.shadowMap.needsUpdate = true; const bon = !rates.has(e.id); run.res.push(bon ? 1 : 0); noter('equiper:' + e.id, bon); if (!bon) run.err.push({ q, titre: maj1(e.nom), rep: `Se place ${e.ou}. ${e.def}` }); actualiserQuiz(); info.replaceChildren(el('b', {}, `${maj1(e.nom)}, ${e.ou}. `), e.def); d(); if (mis.size === l.length) { surTape = null; pl.remove(); info.remove(); suite(!rates.size, rates.size ? null : 'Cheval équipé', 'Dernier contrôle : la sangle, puis les étriers à ta longueur.', pan); } }; }
 };
 const bouton = (t, f, clair) => el('button', { class: 'btn' + (clair ? ' clair' : ''), onclick: f }, t);
 
@@ -2780,14 +2780,14 @@ function bilan() {
   touches = null;
   const r=run, {t,b,f,xp,admis,deja,atteint}=enregistrer(r), n=r.niv;
   const m=page('fin'), success=r.exam?admis:r.lecon?b>=4:b>=.8*t;
-  const titre=r.exam?(admis?'Galop '+n+' validé !':'Encore un effort !'):
-    r.lecon?(b===5?'Leçon parfaite !':success?'Leçon réussie !':'On réessaie ?'):
-    f===0?'Tout juste !':'Séance terminée';
-  const conseil=r.exam?(admis?(deja?'Galop validé à nouveau.':'Nouvelle robe gagnée pour ton cheval · '+ROBES.find(x=>x.id===RECOMPENSE[n]).nom):
-    (deja?'Ton Galop reste validé. ':'')+'Il faut 16 bonnes réponses sur 20.') :
+  const titre=r.exam?(admis?'Examen blanc réussi':'Examen à reprendre'):
+    r.lecon?(b===5?'Leçon sans faute':success?'Leçon validée':'Leçon à reprendre'):
+    f===0?'Séance sans faute':'Séance terminée';
+  const conseil=r.exam?(admis?(deja?'Tu as confirmé ton niveau sur cet examen blanc.':'Nouvelle robe disponible dans ton écurie · '+ROBES.find(x=>x.id===RECOMPENSE[n]).nom):
+    (deja?'Ton meilleur résultat est conservé. ':'')+'Il faut 16 bonnes réponses sur 20.') :
     r.lecon&&!success?'Il te faut 4 bonnes réponses pour valider cette leçon.':
-    atteint?'Objectif du jour atteint !':f?'Retrouve tes erreurs dans Réviser.':'Tu peux continuer à ton rythme.';
-  m.append(el('img',{src:'img/'+(success?'bravo':'revoir')+'.svg',alt:''}),
+    atteint?'Objectif du jour atteint.':f?'Retrouve tes erreurs dans Réviser.':'Tu peux continuer à ton rythme.';
+  m.append(success ? gravure() : ic('reviser'),
     el('p',{class:'rubrique'},r.titre),el('h1',{tabIndex:-1},titre),
     el('div',{class:'gains'},el('span',{html:pic('cible')+b+' / '+t}),
        el('span',{html:pic('xp')+'+'+xp+' XP'}), el('span',{html:pic('feu')+joursDeSuite()+' j'})),
@@ -2805,7 +2805,7 @@ function bilan() {
       else if (!valide(n)) action('Passer l’examen',()=>passer(n,'accueil'));
       else if(n<7) action('Découvrir le Galop '+(n+1),()=>aller('galop-'+(n+1)));
     }
-    action('Rejouer la leçon',()=>demarrer(n,i));
+    action('Refaire la leçon',()=>demarrer(n,i));
   } else if (/^examen[1-7]$/.test(cle)) {
     if (admis) action('Voir mon écurie',()=>aller('ecurie'));
     if (admis && n<7) action('Découvrir le Galop '+(n+1),()=>aller('galop-'+(n+1)));
@@ -2828,6 +2828,9 @@ function bilan() {
 
 // École de cavaliers. Les pictogrammes sont locaux, y compris hors connexion.
 const traits={
+ feu:'M13 2c1 6-5 7-5 11-2-1-2-3-2-4-4 5-2 13 6 13s10-8 5-14c.2 2-.3 3-1.5 4C17 8 15 4 13 2Z',
+ xp:'m14 2-11 12h8l-1 8L21 9h-8Z',
+ etoile:'m12 2 3.2 6.2L22 9.4l-5 5 .9 7-5.9-3.2-6 3.2 1-7-5-5 6.8-1.2Z',
  accueil:'M4 20a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1c4-1 7 0 9 2 2-2 5-3 9-2a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2c-4-1-6-1-8 1-2-2-4-2-8-1ZM12 6v15',
  reviser:'M20 9a8.6 8.6 0 0 0-15-3L3 9m0-5v5h5m-4 6a8.6 8.6 0 0 0 15 3l2-3m0 5v-5h-5',
  ateliers:'m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10M7.5 4.5l9 5',
@@ -2849,17 +2852,12 @@ const traits={
  fermer: 'M6 6l12 12M18 6 6 18', plus:'M5 12h14M12 5v14', calendrier:'M4 6h16v15H4zM8 3v6m8-6v6M4 11h16m-12 5h1m4 0h1',
  carte:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16'
 };
-const couv={
- feu:'<path fill="#ff812b" d="M12 1C13 6 5 6 7 13Q4 12 4 9C-2 21 12 27 19 20 24 15 19 8 18 7q0 4-2 4C18 6 15 2 12 1"/><path fill="#ffd75c" d="M12 11c0 3-5 5-4 9 2 4 9 3 8-2 0-3-3-4-4-7"/>',
- xp:'<path d="M14 1 3 14h7L8 23 21 9h-8Z" fill="#ffbf29" stroke="#e79d17" stroke-linejoin="round" stroke-width="1.5"/><path d="M13 3 5 13h4Z" fill="#ffe991"/>',
- etoile:'<path fill="#ffc442" stroke="#e5981d" stroke-linejoin="round" stroke-width="1.4" d="m12 2 3.2 6.2L22 9.4l-5 5 .9 7-5.9-3.2-6 3.2 1-7-5-5 6.8-1.2Z"/>',
-};
 function pic(n){
   const alias={livre:'accueil',allures:'piste',pistes:'piste',bride:'licol',filet:'licol',muscles:'cheval',aplombs:'pied',protections:'soins',obstacles:'drapeau',equiper:'selle',carriere:'piste',mors:'licol',enrenements:'selle'};
-  return '<svg class="pic p-'+n+'" viewBox="0 0 24 24" aria-hidden="true">'+(couv[n]||'<path stroke="currentColor" fill="'+(n==='jouer'?'currentColor':'none')+'" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="'+(traits[alias[n]||n]||traits.accueil)+'"/>')+'</svg>';
+  return '<svg class="pic p-'+n+'" viewBox="0 0 24 24" aria-hidden="true">'+('<path stroke="currentColor" fill="'+(n==='jouer'?'currentColor':'none')+'" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" d="'+(traits[alias[n]||n]||traits.accueil)+'"/>')+'</svg>';
 }
 const ic=(n)=>el('span',{class:'dessin',html:pic(n)});
-const imagePoney=(nom='pomelo')=>el('img',{class:'poney',src:'img/'+nom+'.svg',alt:''});
+const gravure=()=>el('img',{class:'gravure',src:'img/trot.webp',width:300,height:200,alt:''});
 const info=(t)=>el('p',{class:'rubrique'},t);
 const titreDePage=t=>el('h1',{tabIndex:-1},t);
 const btn=(t,f,n,cl='')=>el('button',{class:'btn '+cl,onclick:f},n&&ic(n),t);
@@ -2876,13 +2874,13 @@ function enTete(h){
   const rev=revisions(), nb=rev.erreurs.length+rev.rappels.length;
   return el('header',{class:'entete'}, el('div',{class:'interieur'},
     el('a',{href:'#accueil',class:'identite','aria-label':'Passe ton Galop d’abord · Accueil'},
-       el('span',{class:'monogramme',html:pic('cheval')}),el('b',{},'Passe ton Galop',el('span',{},' d’abord'))),
+       el('img',{class:'monogramme',src:'icones/embleme.svg',alt:'',width:42,height:42}),el('b',{},'Passe ton Galop',el('span',{},' d’abord'))),
     el('nav',{'aria-label':'Menu principal'},[['accueil','Apprendre'],['reviser','Réviser'],['ateliers','Ateliers 3D'],['examens','Examens']].map(([id,t])=>
        el('a',{href:'#'+id,'aria-current':h===id?'page':null},ic(id),t,
           id==='reviser'&&nb>0?el('span',{class:'alerte-revision','aria-label':nb+' notions à réviser'},nb>99?'99+':String(nb)):null))),
     el('div',{class:'stats'},el('button',{onclick:reglerObjectif,'aria-label':jours+' jours de suite, '+x+' XP, régler mon objectif'},
        el('span',{title:'Jours de suite'},ic('feu'),jours),el('span',{title:'Expérience cumulée'},ic('xp'),x+' XP')),
-       el('a',{href:'#ecurie','aria-label':'Mon écurie',title:'Mon écurie',class:'profil-card'},imagePoney()))));
+       el('a',{href:'#ecurie','aria-label':'Mon écurie',title:'Mon écurie',class:'profil-card'},ic('ecurie'),el('span',{},'Mon écurie')))));
 }
 function fenetre(...contenu){
   const d=el('dialog',{class:'pop','aria-labelledby':'intitule'},
@@ -2896,9 +2894,9 @@ function fenetre(...contenu){
 }
 function ouvrirLecon(n,i){
   const l=COURS[n][i],s=suivi().sauvees[ficheLecon(n,i)], score=scoreLecon(n,i);
-  const d=fenetre(imagePoney('revoir'),info('Galop '+n+' · Leçon '+(i+1)),el('h2',{},l.titre),
-    el('p',{},l.conseil),el('small',{},s?'Déjà '+s.res.length+' réponses sur 5':(score!=null?'Meilleur score '+score+'/5 · ':'')+'4 bonnes réponses sur 5 pour réussir'),
-    btn(s?'Reprendre':score!=null?'Rejouer':'Démarrer',()=>{d.close();demarrer(n,i);},'jouer'));
+  const d=fenetre(ic(l.icone),info('Galop '+n+' · Leçon '+(i+1)),el('h2',{},l.titre),
+    el('p',{},l.conseil),el('small',{},s?s.res.length+' / 5 questions':(score!=null?'Meilleur score '+score+'/5 · ':'')+'4 bonnes réponses sur 5 pour réussir'),
+    btn(s?'Reprendre':score!=null?'Refaire la leçon':'Démarrer',()=>{d.close();demarrer(n,i);},'jouer'));
 }
 function reglerObjectif(){
   const e=suivi();
@@ -2906,7 +2904,7 @@ function reglerObjectif(){
   const d=fenetre(info('Mon rythme'),el('h2',{},'Objectif du jour'),
     el('p',{},'Chaque bonne réponse rapporte 3 XP à la fin de la séance. Un sans-faute sur au moins cinq questions rapporte 5 XP de plus.'),
     options,el('small',{},'Termine une séance par jour pour prolonger ta série. Une journée manquée ne fait perdre aucun XP.'));
-  for(const [x,t] of [[10,'Tranquille'],[20,'Régulier'],[40,'Intensif']]) {
+  for(const [x,t] of [[10,'Modéré'],[20,'Régulier'],[40,'Intensif']]) {
     options.append(el('button',{'aria-pressed':x===e.objectif,onclick(){
       e.objectif=x; sauver();d.close();route();
     }},t,el('b',{},x+' XP'),x===e.objectif?ic('coche'):null));
@@ -2926,20 +2924,20 @@ function objectif(){
        el('button',{class:'mini','aria-label':'Modifier mon objectif',onclick:reglerObjectif},ic('stylo'))),
     el('div',{class:'ligne quotidien'},
        el('div',{class:'anneau',style:'--taux:'+Math.min(100,x/o*100)+'%'},ic(x>=o?'etoile':'xp')),
-       el('div',{},el('strong',{},x+' / '+o+' XP'),el('p',{},x>=o?'Objectif atteint !':(o-x)+' XP à gagner'))),
+       el('div',{},el('strong',{},x+' / '+o+' XP'),el('p',{},x>=o?'Objectif atteint':(o-x)+' XP à gagner'))),
     semaine);
 }
 function carteRevision(files) {
   const err=files.erreurs.length,nb=err+files.rappels.length;
   return el('section',{class:'bloc rappel'},
-    el('div',{class:'ligne'},el('h2',{},'À réviser'),imagePoney('revoir')),
+    el('div',{class:'ligne'},el('h2',{},'À réviser'),ic('reviser')),
     el('p',{},nb?(nb===1?'Une notion à revoir.':nb+' notions à revoir, dont '+err+' erreur'+(err>1?'s':'')+'.'):
-      files.avenir.length?'Tout est à jour. Reviens demain ou révise en avance.':'Tes erreurs et tes rappels apparaîtront ici.'),
+      files.avenir.length?'Tout est à jour. Reviens demain ou révise en avance.':'Après chaque séance, retrouve ici les notions à consolider.'),
     btn(nb?'Réviser maintenant':'Quiz express',()=>versRevision(),'reviser','secondaire'));
 }
 function monGalop(n) {
   const k=acquis(idsGalop(n)),t=idsGalop(n).length;
-  return el('section',{class:'bloc niveau-side'},el('h2',{},'Galop '+n),el('p',{},k+' notions acquises sur '+t),
+  return el('section',{class:'bloc niveau-side'},el('h2',{},'Galop '+n),el('p',{},k+(k>1?' notions acquises sur ':' notion acquise sur ')+t),
     el('div',{html:perche(k,t)}),el('a',{class:'texte-lien',href:'#programme'},'Voir le programme',ic('fleche')));
 }
 function leChemin(n) {
@@ -2947,17 +2945,17 @@ function leChemin(n) {
   const fich=suivi().sauvees[ficheLecon(n,i)];
   const hero=el('section',{class:'prairie'},
     el('div',{class:'intro'},info(fini?'Galop '+n+' · Bilan':'Leçon '+(i+1)+' sur '+l.length),
-       el('h2',{},fini?'Prêt pour l’examen ?':l[i].titre),
-       el('div',{class:'duree'},ic('temps'),fini?'20 questions':fich?fich.res.length+' réponses sur 5':'3 min · 5 questions'),
+       el('h2',{},fini?'Examen blanc':l[i].titre),
+       el('div',{class:'duree'},ic('temps'),fini?'20 questions':fich?fich.res.length+' / 5 questions':'3 min · 5 questions'),
        btn(fini?'Passer l’examen':fich?'Reprendre':scoreLecon(n,i)!=null?'Réessayer':k?'Continuer':'Commencer',
         ()=>fini?passer(n,'accueil'):demarrer(n,i),'jouer')),
-    imagePoney(fini?'bravo':'pomelo'));
+    el('img',{class:'portrait',src:'img/bai.webp',alt:'',fetchPriority:'high',width:768,height:512}));
   const liste=el('ol',{class:'chemin'},l.map((c,r)=>{
     const s=scoreLecon(n,r), saved=suivi().sauvees[ficheLecon(n,r)],act=r===idx;
-    const desc=saved?'En cours':s!=null?s+'/5'+(s<4?' · À revoir':''):act?'À toi de jouer':'';
+    const desc=saved?'En cours':s!=null?s+'/5'+(s<4?' · À revoir':''):act?'Prochaine leçon':'';
     return el('li',{class:(act?'courante ':'')+(faite(n,r)?'finie':'')},
        el('button',{onclick:()=>ouvrirLecon(n,r),'data-lecon':r},
-         el('span',{class:'jeton j'+(r%5)},ic(faite(n,r)?'coche':c.icone)),
+         el('span',{class:'repere'},ic(faite(n,r)?'coche':c.icone)),
          el('span',{class:'intitule'},el('small',{},'Leçon '+(r+1)),el('strong',{},c.titre)),
          desc&&el('span',{class:'etat-cours'},desc),ic('fleche')));
   }));
@@ -2983,7 +2981,7 @@ function listesRevisions(){
   }
   if(files.indisponibles.length) liste.append(el('p',{},'Certains rappels nécessitent un navigateur avec WebGL.'));
   return el('div',{class:'colonne'},titreDePage('Mes révisions'),
-    el('div',{class:'bloc suggestion'},imagePoney('revoir'),el('div',{},el('h2',{},nb?nb+' notion'+(nb>1?'s':'')+' à revoir':'Un quiz express ?'),
+    el('div',{class:'bloc suggestion'},gravure(),el('div',{},el('h2',{},nb?nb+' notion'+(nb>1?'s':'')+' à revoir':'Quiz express'),
     el('p',{},nb?'Commence par tes erreurs, puis retrouve les rappels du jour.':'Cinq questions pour garder le rythme. Tes erreurs seront ajoutées ici.'),
     btn(nb?'Réviser maintenant':'Commencer le quiz',()=>versRevision(),'jouer'))),liste);
 }
@@ -3010,8 +3008,8 @@ function salles(){
 function examens(){
   const n=etat.niv;
   return el('div',{class:'colonne'},el('div',{class:'ligne'},titreDePage('Mes examens'),galopChoisi()),
-    el('section',{class:'bloc suggestion'},imagePoney('bravo'),el('div',{},info('Galop '+n),el('h2',{},'Examen blanc'),
-     el('p',{},'20 questions, dont des exercices en 3D. Obtiens 16 bonnes réponses pour gagner une nouvelle robe.'),
+    el('section',{class:'bloc suggestion'},gravure(),el('div',{},info('Galop '+n),el('h2',{},'Examen blanc'),
+     el('p',{},'20 questions de théorie et de pratique. Il faut 16 bonnes réponses pour réussir.'),
      el('div',{class:'etapes'},btn('Passer l’examen',()=>passer(n),'jouer'),btn('M’entraîner',()=>entrainer(n),null,'clair')))),
     el('section',{class:'bloc themes'},el('h2',{},'Réviser par thème'),
        el('div',{class:'etapes'},btn('Théorie',()=>entrainer(n,'theorie'),'accueil','clair'),
@@ -3056,15 +3054,15 @@ function ecurie(){
   const e=suivi();
   const stats=[[joursDeSuite()+' j','Série','feu'],[e.xp+' XP','Expérience','xp'],
     [nivs.reduce((s,n)=>s+progression(n),0)+' / 56','Leçons','accueil'],[nivs.filter(valide).length+' / 7','Examens','examens']];
-  const badges=[['Premiers pas',Object.keys(e.jours).length>0,'Terminer une séance','pied'],
+  const badges=[['Première séance',Object.keys(e.jours).length>0,'Terminer une séance','pied'],
      ['Sans faute',Object.values(e.acquis).includes(5),'Réussir une leçon à 5/5','etoile'],
-     ['Fidèle au poste',Object.keys(e.jours).some(j=>joursDeSuite(+j)>=3),'Apprendre 3 jours de suite','feu'],
-     ['En selle',nivs.some(valide),'Valider un examen blanc','examens']];
+     ['Régularité',Object.keys(e.jours).some(j=>joursDeSuite(+j)>=3),'Apprendre 3 jours de suite','feu'],
+     ['Premier examen',nivs.some(valide),'Valider un examen blanc','examens']];
   const contenu=el('div',{class:'colonne'},titreDePage('Mon écurie'),
     el('div',{class:'mes-stats'},stats.map(([v,t,i])=>el('div',{class:'bloc'},ic(i),el('b',{},v),el('small',{},t)))),
     el('section',{class:'bloc box-cheval'},vue,el('div',{},el('h2',{},'Mon cheval'),el('strong',{},'Robe'),robes,el('strong',{},'Tapis'),tapis,mot)),
-    el('h2',{},'Mes badges'),el('div',{class:'mes-stats'},badges.map(([titre,ok,t,i])=>el('div',{class:'bloc '+(ok?'obtenu':'verrouille')},
-      ic(i),el('strong',{},titre),el('small',{},ok?'Obtenu':t)))),
+    el('h2',{},'Mes réussites'),el('div',{class:'mes-stats'},badges.map(([titre,ok,t,i])=>el('div',{class:'bloc '+(ok?'obtenu':'verrouille')},
+      ic(i),el('strong',{},titre),el('small',{},ok?'Acquis':t)))),
     el('div',{class:'etapes'},btn('Objectif du jour',reglerObjectif,'cible','clair'),btn('Réinitialiser mes progrès',effacer,null,'discret')),
     el('small',{},'Tes progrès sont enregistrés dans ce navigateur, sur ce site uniquement. ',
      el('a',{href:'https://www.ffe.com/system/files/cavalier/documents/pdf/PROGRAMME_OFFICIEL_GALOPS_CAVALIER_1a7_PAR_MODULE.pdf'},'Programme de la FFE'),
@@ -3073,7 +3071,7 @@ function ecurie(){
   return contenu;
 }
 function effacer(){
-  const d=fenetre(el('h2',{},'Effacer mes progrès ?'),el('p',{},'Tes réponses, XP, badges et résultats seront effacés de ce navigateur. Cette action est définitive.'),
+  const d=fenetre(el('h2',{},'Effacer mes progrès ?'),el('p',{},'Tes réponses, tes XP et tous tes résultats seront effacés de ce navigateur. Cette action est définitive.'),
     btn('Annuler',()=>d.close()),btn('Tout effacer',()=>{
       etat.m={};etat.best={};etat.parfaits={};etat.ecole=lireEcole();etat.robe='bai';etat.tapis=TAPIS[0][1];sauver();d.close();route();
     },null,'clair'));

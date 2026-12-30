@@ -1,7 +1,7 @@
 // Jeu hors connexion. La page et le code viennent du réseau quand il répond en moins de trois secondes ;
 // les modèles, les images, les bibliothèques et les polices viennent du cache.
 const CACHE = 'ptgd-__VERSION__', TOUT = __FICHIERS__;
-const COEUR = TOUT.filter(f => f.endsWith('.svg') || !/^(modeles|img|icones)\//.test(f) || /^modeles\/(cheval|selle|filet|squelette)\.json$/.test(f));
+const COEUR = TOUT.filter(f => f.endsWith('.svg') || f==='img/bai.webp' || f==='img/trot.webp' || !/^(modeles|img|icones)\//.test(f) || /^modeles\/(cheval|selle|filet|squelette)\.json$/.test(f));
 const FIXE = /\/(modeles|img|icones|lib|polices)\//;
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(COEUR.map(f => new Request(f, { cache: 'no-cache' })))).then(() => self.skipWaiting())));

@@ -2,7 +2,7 @@
 
 [**Jouer dans le navigateur**](https://tarraschk.github.io/PasseTonGalopDabord/)
 
-[![Pomelo au haras](icones/apercu.jpg)](https://tarraschk.github.io/PasseTonGalopDabord/)
+[![Portrait d’un cheval bai](icones/apercu.jpg)](https://tarraschk.github.io/PasseTonGalopDabord/)
 
 Du Galop 1 au Galop 7, révise en quelques minutes sur téléphone ou ordinateur. Tu peux choisir directement ton niveau et reprendre une leçon interrompue.
 
@@ -13,7 +13,7 @@ Du Galop 1 au Galop 7, révise en quelques minutes sur téléphone ou ordinateur
 - **Ateliers 3D** propose 19 thèmes. Repère les os, choisis un outil de pansage, équipe le cheval ou observe une allure temps par temps. Sans WebGL, le jeu adapte les leçons et propose 15 ateliers.
 - **Examens** propose un examen blanc par Galop. Un score de 16/20 débloque une robe dans ton écurie.
 
-Choisis ton objectif quotidien de 10, 20 ou 40 XP en touchant le compteur. Retrouve tes badges et les robes de ton cheval en touchant ton avatar.
+Choisis ton objectif quotidien de 10, 20 ou 40 XP en touchant le compteur. Retrouve tes réussites et les robes de ton cheval dans « Mon écurie ».
 
 Le jeu fonctionne sans compte. Les progrès sont enregistrés dans le navigateur et conservés lors d’une mise à jour à la même adresse. Ils ne se synchronisent pas entre appareils ou sites. Une fois les ressources téléchargées et mises en cache, le jeu peut fonctionner hors connexion.
 
@@ -65,4 +65,4 @@ blender -b -t 4 --factory-startup -P sculpture/haras.py -- ../rendus atelier
 blender -b -t 4 --factory-startup -P sculpture/haras.py -- ../rendus panorama
 ```
 
-Les bibliothèques et polices sont locales. Three.js 0.170 est sous licence MIT et Sofia Sans sous licence SIL OFL 1.1.
+Les bibliothèques et polices sont locales. Three.js 0.170 est sous licence MIT et les polices Sofia Sans et Cormorant Garamond sont sous licence SIL OFL 1.1.
