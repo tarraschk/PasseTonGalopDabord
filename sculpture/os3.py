@@ -50,13 +50,22 @@ def squelette():
     o.append(os_('sacrum',q,.0040,2600,0))
     cx=sp([(-.592,1.450),(-.665,1.432),(-.735,1.396),(-.800,1.335),(-.846,1.25),(-.872,1.14),(-.884,1.03)],17); o.append(os_('caudales',[C(cx[i]+(cx[i+1]-cx[i])*.14,cx[i+1]-(cx[i+1]-cx[i])*.14,.0145-.00055*i,.0140-.00055*i,.003) for i in range(16)],.0036,3600,0))
     # --- cotes et sternum
+    st=sp([(.668,1.082),(.58,1.052),(.47,1.005),(.36,.962),(.25,.940),(.155,.940)],8)
     yb=lambda x:np.interp(x,[-.2,.0,.1,.2,.3,.4,.5,.62],[.955,.940,.938,.940,.952,.985,1.030,1.078]); ww=lambda x:np.interp(x,[-.34,-.22,-.08,.05,.18,.30,.42,.53],[.205,.232,.248,.243,.215,.170,.120,.078]); ms=[]
     for i in range(18):
         t=(ax[i]+ax[i+1])/2; x0=t[0]; te=np.pi*(np.interp(i,[0,7],[.955,.935]) if i<8 else np.interp(i,[8,17],[.86,.56])); th=np.linspace(.22,te,26); sl=np.interp(i,[0,7,17],[.030,.105,.130]); xx=x0-sl*np.sin(np.clip(th/np.pi,0,1)*np.pi*.62); 
         if i<8: xx+=np.interp(i,[0,7],[.075,.095])*np.clip((th/np.pi-.70)/.255,0,1)**1.6
-        yt=t[1]+.012; H_=yt-yb(xx.min() if i>=8 else xx); Q=np.stack([xx,yt-H_*(1-np.cos(th))/2,ww(xx)*np.sin(th)**.72],-1); Q[:,2]=np.maximum(Q[:,2],.018); r=np.interp(np.linspace(0,1,26),[0,.1,.6,1],[.0072,.0085,.0092,.0068]); ms.append(tube(Q,r,7))
+        yt=t[1]+.012; H_=yt-yb(xx.min() if i>=8 else xx); Q=np.stack([xx,yt-H_*(1-np.cos(th))/2,ww(xx)*np.sin(th)**.72],-1); Q[:,2]=np.maximum(Q[:,2],.018)
+        # Chaque tête costale se raccorde à sa vertèbre. Prolonger seulement
+        # les huit premières côtes jusqu'au sternum (cartilages simplifiés).
+        Q=np.vstack(([x0,t[1]+.009,.012],Q))
+        if i<8:
+            x=Q[-1,0]
+            Q=np.vstack((Q,[x,np.interp(x,st[::-1,0],st[::-1,1]),.011]))
+        Q=spl(Q,26)
+        r=np.interp(np.linspace(0,1,len(Q)),[0,.1,.6,1],[.0072,.0085,.0092,.0068]); ms.append(tube(Q,r,7))
     o.append(rec('cotes-os',merge(*ms),aof=None))
-    st=sp([(.668,1.082),(.58,1.052),(.47,1.005),(.36,.962),(.25,.940),(.155,.940)],8); o.append(os_('sternum',[C(st[i]+(st[i+1]-st[i])*.10,st[i+1]-(st[i+1]-st[i])*.10,np.interp(i,[0,3,6],[.017,.021,.019]),np.interp(i,[0,3,6],[.018,.022,.016]),.006,1.25) for i in range(7)],.0040,1500,0))
+    o.append(os_('sternum',[C(st[i]+(st[i+1]-st[i])*.10,st[i+1]-(st[i+1]-st[i])*.10,np.interp(i,[0,3,6],[.017,.021,.019]),np.interp(i,[0,3,6],[.018,.022,.016]),.006,1.25) for i in range(7)],.0040,1500,0))
     # --- anterieur (moitie z>0)
     gl=[.728,1.190,.150]; tops=[V(.505,1.540,.028),V(.430,1.556,.022),V(.345,1.535,.026)]; q=[]
     for t,rr in zip(tops,(.024,.026,.024)): q.append(C(gl,t,.024,rr,.03,2.6))

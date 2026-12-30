@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 230" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+  <linearGradient id="prairie-mobile-ciel" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#9adff2"/>
+    <stop offset=".6" stop-color="#caf2f4"/>
+    <stop offset="1" stop-color="#fff5c8"/>
+  </linearGradient>
+  <linearGradient id="prairie-mobile-prairie" x1="0" x2=".15" y1="0" y2="1">
+    <stop stop-color="#ebf98b"/>
+    <stop offset=".22" stop-color="#c1eb87"/>
+    <stop offset=".68" stop-color="#a1e085"/>
+    <stop offset="1" stop-color="#75cd81"/>
+  </linearGradient>
+  <linearGradient id="prairie-mobile-bois" x1="0" x2=".58" y1="0" y2="1">
+    <stop stop-color="#6fcb80"/>
+    <stop offset=".42" stop-color="#32aa77"/>
+    <stop offset="1" stop-color="#178272"/>
+  </linearGradient>
+  <linearGradient id="prairie-mobile-haie" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#aada72"/>
+    <stop offset="1" stop-color="#4ab079"/>
+  </linearGradient>
+  <linearGradient id="prairie-mobile-brume" x1="0" x2="1" y1="0" y2="0">
+    <stop offset="0%" stop-color="#e4f6ed" stop-opacity="1"/>
+    <stop offset="32%" stop-color="#e4f6ed" stop-opacity="1"/>
+    <stop offset="40%" stop-color="#e4f6ed" stop-opacity="0.96"/>
+    <stop offset="45%" stop-color="#e4f6ed" stop-opacity="0.78"/>
+    <stop offset="52%" stop-color="#e4f6ed" stop-opacity="0.5"/>
+    <stop offset="60%" stop-color="#e4f6ed" stop-opacity="0.04"/>
+    <stop offset="65%" stop-color="#e4f6ed" stop-opacity="0"/>
+  </linearGradient>
+  <g id="prairie-mobile-nuage" fill="#ffffec">
+    <path d="M0 22Q5 15 13 16C17 8 24 6 32 9C41 -4 64 -3 69 14Q77 12 81 18Q92 17 95 22Z"/>
+    <rect x="88" y="12" width="13" height="3" rx="1.5"/>
+  </g>
+  <g id="prairie-mobile-cypres">
+    <path d="M-1 0L1 0V-21H-1Z" fill="#647956"/>
+    <path d="M-9 -21C-8 -33 -5 -60 0 -60C5 -60 9 -34 9 -21Q9 -9 0 -8Q-9 -9 -9 -21Z" fill="#298e76"/>
+    <path d="M0 -60Q-6 -57 -8 -29Q-10 -12 -3 -12Q4 -14 3 -32Q3 -57 0 -60Z" fill="#4abd83"/>
+    <path d="M0 -56Q-4 -45 -3 -36L-1 -40Z" fill="#89d880"/>
+  </g>
+  <g id="prairie-mobile-pommier">
+    <path d="M-5 0L-3 -48L-15 -69L1 -54L20 -73L5 -47L7 0Z" fill="#966949"/>
+    <path d="M-5 0L-3 -48L1 -44L1 0Z" fill="#c89052"/>
+    <path d="M-25 -45C-47 -40 -53 -66 -40 -78Q-43 -92 -29 -98C-18 -127 15 -128 27 -104Q47 -100 43 -81C63 -55 37 -31 18 -41Q-5 -31 -25 -45Z" fill="url(#prairie-mobile-bois)"/>
+    <path d="M-45 -65Q-45 -74 -40 -78Q-43 -92 -29 -98C-18 -127 16 -128 27 -104Q17 -108 10 -110Q15 -93 -2 -94Q-9 -76 -21 -80Q-24 -65 -38 -71Z" fill="#86d574"/>
+    <path d="M-26 -97Q-15 -120 9 -116Q-8 -114 -9 -103Q-18 -105 -26 -97Z" fill="#d0ed72"/>
+    <path d="M-29 -48Q-13 -50 -17 -63Q1 -53 6 -68Q12 -60 23 -65Q26 -53 37 -56Q33 -44 20 -47Q-2 -34 -29 -48Z" fill="#178569" opacity=".58"/>
+    <path d="M33 -87l-7 4M20 -75l-5 2M29 -77l-3 1M-22 -90l-4 3M-34 -83l-2 2" stroke="#b5ec83" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+  <g id="prairie-mobile-ecurie">
+    <path d="M-10 4Q3 0 24 0H90Q115 1 124 6Q93 10 -10 4Z" fill="#468c69" opacity=".4"/>
+    <path d="M3 0V-37L27 -63L53 -38L54 0Z" fill="#f58964"/>
+    <path d="M53 -38L112 -38L111 -1H53Z" fill="#be5447"/>
+    <path d="M5 -35L27 -58L51 -35V-28L27 -49L5 -30Z" fill="#dc6550"/>
+    <path d="M-3 -35L27 -67L86 -67L116 -35Z" fill="#3c6870"/>
+    <path d="M27 -65H87L112 -39L54 -39Z" fill="#548894"/>
+    <path d="M42 -66L65 -40M55 -66L78 -40M68 -66L91 -40M81 -66L104 -40" stroke="#689b9b" stroke-width="1.3"/>
+    <path d="M-3 -34L27 -65L54 -35H115" fill="none" stroke="#fff4d9" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M32 -65H85" stroke="#375666" stroke-width="3"/>
+    <path d="M27 -67V-84" fill="none" stroke="#536770" stroke-width="1.6"/>
+    <path d="M27 -85L44 -81L27 -77Z" fill="#ee6255"/>
+    <path d="M3 0V-37H6V-2H50V-36H54V0Z" fill="#ffe490"/>
+    <path d="M13 0V-29H42V0Z" fill="#85514a" stroke="#fff5dc" stroke-width="3"/>
+    <path d="M27 -28V0M14 0L27 -20L41 0M14 -20L27 0L41 -20" stroke="#ffdfa6" stroke-width="2.5" fill="none"/>
+    <path d="M21 -37V-46H34V-37Z" fill="#674c47" stroke="#fff0d3" stroke-width="2"/>
+    <path d="M62 -2V-24H76V-2M88 -2V-24H102V-2" stroke="#fcdcac" stroke-width="2.5" fill="#7d4942"/>
+    <path d="M62 -13H76M88 -13H102" stroke="#ffd19e" stroke-width="3.5"/>
+    <path d="M54 -32H110V-30H54Z" fill="#913a38"/>
+  </g>
+  <g id="prairie-mobile-barriere">
+    <path d="M0 -22H180V-16H0ZM0 -10H180V-4H0Z" fill="#bc884c"/>
+    <path d="M0 -24H180V-18H0ZM0 -12H180V-6H0Z" fill="#ffe9ad"/>
+    <path d="M0 0V-30L4 -33L8 -30V0ZM43 0V-30L47 -33L51 -30V0ZM86 0V-30L90 -33L94 -30V0ZM129 0V-30L133 -33L137 -30V0ZM172 0V-30L176 -33L180 -30V0Z" fill="#d69755"/>
+    <path d="M0 0V-30L4 -33L6 -31V0ZM43 0V-30L47 -33L49 -31V0ZM86 0V-30L90 -33L92 -31V0ZM129 0V-30L133 -33L135 -31V0ZM172 0V-30L176 -33L178 -31V0Z" fill="#ffefbe"/>
+  </g>
+  <g id="prairie-mobile-herbe"><path d="M0 0Q-3 -5 -11 -9Q-4 -10 1 -4Q0 -11 4 -14L5 -4Q8 -8 12 -8Q9 -6 7 -1Z"/></g>
+  <g id="prairie-mobile-fleur">
+    <path d="M-1 -1Q2 7 -1 13M-1 10Q-6 10 -8 7M-1 8Q1 8 5 5" stroke="#2a996b" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-3 -3C-6 -10 5 -10 3 -3C10 -6 10 5 4 3C6 10 -5 10 -3 3C-10 5 -10 -6 -3 -3Z"/>
+    <circle r="3" fill="#ff9d22"/>
+  </g>
+</defs>
+<g id="prairie-mobile-atmosphere">
+<rect width="100%" height="74%" fill="url(#prairie-mobile-ciel)"/>
+<g opacity=".95">
+  <use href="#prairie-mobile-nuage" transform="translate(179 33) scale(0.64)" />
+  <use href="#prairie-mobile-nuage" transform="translate(269 75) scale(0.63)" />
+  <use href="#prairie-mobile-nuage" transform="translate(313 18) scale(0.64)" />
+</g>
+  <path d="M0 130Q76 105 111 108Q141 87 176 97Q225 65 262 82Q314 55 350 57V176H0Z" fill="#9adfd8"/>
+  <path d="M0 128Q45 111 129 111Q213 92 256 120Q317 72 350 85V151H0Z" fill="#64c8be"/>
+  <path d="M0 127Q80 125 143 114Q191 101 259 123Q307 109 350 110V155H0Z" fill="#86d797"/>
+  <path d="M0 145Q116 111 177 118Q264 134 350 107V154H0Z" fill="#bbe592"/>
+</g>
+<g id="prairie-mobile-domaine">
+  <use href="#prairie-mobile-cypres" transform="translate(157 132) scale(0.52)" />
+  <use href="#prairie-mobile-cypres" transform="translate(165 132) scale(0.68)" />
+  <use href="#prairie-mobile-cypres" transform="translate(223 131) scale(0.58)" />
+  <use href="#prairie-mobile-ecurie" transform="translate(171 132) scale(0.43)" />
+  <use href="#prairie-mobile-cypres" transform="translate(302 123) scale(0.7)" />
+  <use href="#prairie-mobile-cypres" transform="translate(320 123) scale(0.86)" />
+  <use href="#prairie-mobile-pommier" transform="translate(349 133) scale(0.77)" />
+  <path d="M0 136Q193 124 232 132Q304 145 350 117V230H0Z" fill="url(#prairie-mobile-prairie)"/>
+  <path d="M0 140Q147 121 242 145Q290 157 350 128V230H0Z" fill="url(#prairie-mobile-prairie)"/>
+  <use href="#prairie-mobile-barriere" transform="translate(131 160) scale(.6)" />
+  <use href="#prairie-mobile-barriere" transform="translate(302 151) scale(.73)" />
+</g>
+<g id="prairie-mobile-champ">
+<path d="M0 157Q106 147 191 157C257 169 308 142 350 146V230H0Z" fill="url(#prairie-mobile-prairie)"/>
+  <path d="M214 159Q288 157 350 145V159Q301 155 214 159Z" fill="#b3e780"/>
+  <path d="M0 178Q97 156 177 171Q219 179 231 184Q137 176 0 185Z" fill="#c1ec88"/>
+  <path d="M304 181Q338 168 350 169V176Q321 176 304 181Z" fill="#97d676"/>
+  <path d="M125 200Q175 183 211 192Q174 190 125 200Z" fill="#92d883"/>
+  <path d="M320 209Q334 193 350 191V230H180Q249 206 320 209Z" fill="#68c883"/>
+  <path d="M235 233Q255 215 302 214Q337 214 350 202V233Z" fill="#54b783"/>
+</g>
+<g id="prairie-mobile-jardin">
+  <use href="#prairie-mobile-herbe" transform="translate(323 166) scale(0.4)" fill="#3d9d6c"/>
+  <use href="#prairie-mobile-herbe" transform="translate(343 161) scale(0.63)" fill="#45b575"/>
+  <use href="#prairie-mobile-herbe" transform="translate(189 170) scale(0.43)" fill="#70be73"/>
+  <use href="#prairie-mobile-herbe" transform="translate(201 176) scale(0.3)" fill="#8ed66e"/>
+  <use href="#prairie-mobile-herbe" transform="translate(178 181) scale(0.28)" fill="#3d9d6c"/>
+  <use href="#prairie-mobile-herbe" transform="translate(151 214) scale(0.9)" fill="#45b575"/>
+  <use href="#prairie-mobile-herbe" transform="translate(178 215) scale(0.5)" fill="#70be73"/>
+  <use href="#prairie-mobile-herbe" transform="translate(209 223) scale(0.46)" fill="#8ed66e"/>
+  <use href="#prairie-mobile-herbe" transform="translate(306 213) scale(0.73)" fill="#3d9d6c"/>
+  <use href="#prairie-mobile-herbe" transform="translate(344 214) scale(1.3)" fill="#45b575"/>
+  <use href="#prairie-mobile-herbe" transform="translate(332 223) scale(0.9)" fill="#70be73"/>
+  <use href="#prairie-mobile-herbe" transform="translate(241 231) scale(0.72)" fill="#8ed66e"/>
+  <use href="#prairie-mobile-herbe" transform="translate(347 186) scale(0.5)" fill="#3d9d6c"/>
+  <use href="#prairie-mobile-fleur" transform="translate(338 188) scale(0.49)" fill="#fffbe5"/>
+  <use href="#prairie-mobile-fleur" transform="translate(186 192) scale(0.39)" fill="#ffda30"/>
+  <use href="#prairie-mobile-fleur" transform="translate(167 208) scale(0.72)" fill="#fffde8"/>
+  <use href="#prairie-mobile-fleur" transform="translate(324 202) scale(0.38)" fill="#fffbe5"/>
+  <use href="#prairie-mobile-fleur" transform="translate(336 207) scale(0.7)" fill="#ffda30"/>
+  <use href="#prairie-mobile-fleur" transform="translate(351 180) scale(0.33)" fill="#fffde8"/>
+  <use href="#prairie-mobile-fleur" transform="translate(294 216) scale(0.44)" fill="#fffbe5"/>
+  <use href="#prairie-mobile-fleur" transform="translate(310 217) scale(0.31)" fill="#ffda30"/>
+  <use href="#prairie-mobile-fleur" transform="translate(274 225) scale(0.66)" fill="#fffde8"/>
+  <use href="#prairie-mobile-fleur" transform="translate(187 214) scale(0.39)" fill="#fffbe5"/>
+</g>
+<rect width="100%" height="100%" fill="url(#prairie-mobile-brume)"/>
+</svg>

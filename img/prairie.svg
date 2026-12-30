@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 250" preserveAspectRatio="none" aria-hidden="true">
+<defs>
+  <linearGradient id="prairie-ciel" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#9adff2"/>
+    <stop offset=".6" stop-color="#caf2f4"/>
+    <stop offset="1" stop-color="#fff5c8"/>
+  </linearGradient>
+  <linearGradient id="prairie-prairie" x1="0" x2=".15" y1="0" y2="1">
+    <stop stop-color="#ebf98b"/>
+    <stop offset=".22" stop-color="#c1eb87"/>
+    <stop offset=".68" stop-color="#a1e085"/>
+    <stop offset="1" stop-color="#75cd81"/>
+  </linearGradient>
+  <linearGradient id="prairie-bois" x1="0" x2=".58" y1="0" y2="1">
+    <stop stop-color="#6fcb80"/>
+    <stop offset=".42" stop-color="#32aa77"/>
+    <stop offset="1" stop-color="#178272"/>
+  </linearGradient>
+  <linearGradient id="prairie-haie" x1="0" x2="0" y1="0" y2="1">
+    <stop stop-color="#aada72"/>
+    <stop offset="1" stop-color="#4ab079"/>
+  </linearGradient>
+  <linearGradient id="prairie-brume" x1="0" x2="1" y1="0" y2="0">
+    <stop offset="0%" stop-color="#e4f6ed" stop-opacity="1"/>
+    <stop offset="32%" stop-color="#e4f6ed" stop-opacity="1"/>
+    <stop offset="39%" stop-color="#e4f6ed" stop-opacity="0.98"/>
+    <stop offset="45%" stop-color="#e4f6ed" stop-opacity="0.89"/>
+    <stop offset="51%" stop-color="#e4f6ed" stop-opacity="0.53"/>
+    <stop offset="60%" stop-color="#e4f6ed" stop-opacity="0.08"/>
+    <stop offset="64%" stop-color="#e4f6ed" stop-opacity="0"/>
+  </linearGradient>
+  <g id="prairie-nuage" fill="#ffffec">
+    <path d="M0 22Q5 15 13 16C17 8 24 6 32 9C41 -4 64 -3 69 14Q77 12 81 18Q92 17 95 22Z"/>
+    <rect x="88" y="12" width="13" height="3" rx="1.5"/>
+  </g>
+  <g id="prairie-cypres">
+    <path d="M-1 0L1 0V-21H-1Z" fill="#647956"/>
+    <path d="M-9 -21C-8 -33 -5 -60 0 -60C5 -60 9 -34 9 -21Q9 -9 0 -8Q-9 -9 -9 -21Z" fill="#298e76"/>
+    <path d="M0 -60Q-6 -57 -8 -29Q-10 -12 -3 -12Q4 -14 3 -32Q3 -57 0 -60Z" fill="#4abd83"/>
+    <path d="M0 -56Q-4 -45 -3 -36L-1 -40Z" fill="#89d880"/>
+  </g>
+  <g id="prairie-pommier">
+    <path d="M-5 0L-3 -48L-15 -69L1 -54L20 -73L5 -47L7 0Z" fill="#966949"/>
+    <path d="M-5 0L-3 -48L1 -44L1 0Z" fill="#c89052"/>
+    <path d="M-25 -45C-47 -40 -53 -66 -40 -78Q-43 -92 -29 -98C-18 -127 15 -128 27 -104Q47 -100 43 -81C63 -55 37 -31 18 -41Q-5 -31 -25 -45Z" fill="url(#prairie-bois)"/>
+    <path d="M-45 -65Q-45 -74 -40 -78Q-43 -92 -29 -98C-18 -127 16 -128 27 -104Q17 -108 10 -110Q15 -93 -2 -94Q-9 -76 -21 -80Q-24 -65 -38 -71Z" fill="#86d574"/>
+    <path d="M-26 -97Q-15 -120 9 -116Q-8 -114 -9 -103Q-18 -105 -26 -97Z" fill="#d0ed72"/>
+    <path d="M-29 -48Q-13 -50 -17 -63Q1 -53 6 -68Q12 -60 23 -65Q26 -53 37 -56Q33 -44 20 -47Q-2 -34 -29 -48Z" fill="#178569" opacity=".58"/>
+    <path d="M33 -87l-7 4M20 -75l-5 2M29 -77l-3 1M-22 -90l-4 3M-34 -83l-2 2" stroke="#b5ec83" stroke-width="3" fill="none" stroke-linecap="round"/>
+  </g>
+  <g id="prairie-ecurie">
+    <path d="M-10 4Q3 0 24 0H90Q115 1 124 6Q93 10 -10 4Z" fill="#468c69" opacity=".4"/>
+    <path d="M3 0V-37L27 -63L53 -38L54 0Z" fill="#f58964"/>
+    <path d="M53 -38L112 -38L111 -1H53Z" fill="#be5447"/>
+    <path d="M5 -35L27 -58L51 -35V-28L27 -49L5 -30Z" fill="#dc6550"/>
+    <path d="M-3 -35L27 -67L86 -67L116 -35Z" fill="#3c6870"/>
+    <path d="M27 -65H87L112 -39L54 -39Z" fill="#548894"/>
+    <path d="M42 -66L65 -40M55 -66L78 -40M68 -66L91 -40M81 -66L104 -40" stroke="#689b9b" stroke-width="1.3"/>
+    <path d="M-3 -34L27 -65L54 -35H115" fill="none" stroke="#fff4d9" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M32 -65H85" stroke="#375666" stroke-width="3"/>
+    <path d="M27 -67V-84" fill="none" stroke="#536770" stroke-width="1.6"/>
+    <path d="M27 -85L44 -81L27 -77Z" fill="#ee6255"/>
+    <path d="M3 0V-37H6V-2H50V-36H54V0Z" fill="#ffe490"/>
+    <path d="M13 0V-29H42V0Z" fill="#85514a" stroke="#fff5dc" stroke-width="3"/>
+    <path d="M27 -28V0M14 0L27 -20L41 0M14 -20L27 0L41 -20" stroke="#ffdfa6" stroke-width="2.5" fill="none"/>
+    <path d="M21 -37V-46H34V-37Z" fill="#674c47" stroke="#fff0d3" stroke-width="2"/>
+    <path d="M62 -2V-24H76V-2M88 -2V-24H102V-2" stroke="#fcdcac" stroke-width="2.5" fill="#7d4942"/>
+    <path d="M62 -13H76M88 -13H102" stroke="#ffd19e" stroke-width="3.5"/>
+    <path d="M54 -32H110V-30H54Z" fill="#913a38"/>
+  </g>
+  <g id="prairie-barriere">
+    <path d="M0 -22H180V-16H0ZM0 -10H180V-4H0Z" fill="#bc884c"/>
+    <path d="M0 -24H180V-18H0ZM0 -12H180V-6H0Z" fill="#ffe9ad"/>
+    <path d="M0 0V-30L4 -33L8 -30V0ZM43 0V-30L47 -33L51 -30V0ZM86 0V-30L90 -33L94 -30V0ZM129 0V-30L133 -33L137 -30V0ZM172 0V-30L176 -33L180 -30V0Z" fill="#d69755"/>
+    <path d="M0 0V-30L4 -33L6 -31V0ZM43 0V-30L47 -33L49 -31V0ZM86 0V-30L90 -33L92 -31V0ZM129 0V-30L133 -33L135 -31V0ZM172 0V-30L176 -33L178 -31V0Z" fill="#ffefbe"/>
+  </g>
+  <g id="prairie-herbe"><path d="M0 0Q-3 -5 -11 -9Q-4 -10 1 -4Q0 -11 4 -14L5 -4Q8 -8 12 -8Q9 -6 7 -1Z"/></g>
+  <g id="prairie-fleur">
+    <path d="M-1 -1Q2 7 -1 13M-1 10Q-6 10 -8 7M-1 8Q1 8 5 5" stroke="#2a996b" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M-3 -3C-6 -10 5 -10 3 -3C10 -6 10 5 4 3C6 10 -5 10 -3 3C-10 5 -10 -6 -3 -3Z"/>
+    <circle r="3" fill="#ff9d22"/>
+  </g>
+</defs>
+<g id="prairie-atmosphere">
+<rect width="100%" height="74%" fill="url(#prairie-ciel)"/>
+<g opacity=".95">
+  <use href="#prairie-nuage" transform="translate(345 57) scale(0.95)" />
+  <use href="#prairie-nuage" transform="translate(426 24) scale(0.79)" />
+  <use href="#prairie-nuage" transform="translate(600 49) scale(0.78)" />
+  <use href="#prairie-nuage" transform="translate(663 7) scale(1.35)" />
+  <use href="#prairie-nuage" transform="translate(676 68) scale(0.34)" />
+</g>
+  <path d="M0 118L339 102Q365 84 411 92C439 85 447 80 466 79Q520 51 595 78Q629 81 645 76Q701 49 760 52V163H0Z" fill="#9fdfdb"/>
+  <path d="M0 127H314Q392 81 498 106Q532 104 571 107Q636 88 684 94Q731 65 760 78V168H0Z" fill="#71c9c4"/>
+  <path d="M0 131Q348 127 382 112C429 94 471 113 530 120Q573 98 645 107Q701 116 760 106V177H0Z" fill="#60bf9f"/>
+  <path d="M0 128H299Q350 107 413 112Q470 113 519 124Q597 146 689 112Q736 96 760 103V171H0Z" fill="#8ad38f"/>
+  <path d="M0 119Q414 114 455 126Q552 161 677 125Q729 110 760 113V168H0Z" fill="#c1e993"/>
+</g>
+<g id="prairie-domaine">
+  <use href="#prairie-cypres" transform="translate(371 145) scale(0.7)" />
+  <use href="#prairie-pommier" transform="translate(379 147) scale(0.62)" />
+  <use href="#prairie-cypres" transform="translate(399 144) scale(0.89)" />
+  <use href="#prairie-cypres" transform="translate(480 137) scale(0.74)" />
+  <use href="#prairie-cypres" transform="translate(491 135) scale(1)" />
+  <use href="#prairie-cypres" transform="translate(508 140) scale(0.67)" />
+  <use href="#prairie-ecurie" transform="translate(410 146) scale(0.66)" />
+  <use href="#prairie-cypres" transform="translate(654 137) scale(0.67)" />
+  <use href="#prairie-cypres" transform="translate(667 136) scale(0.95)" />
+  <use href="#prairie-pommier" transform="translate(685 144) scale(0.75)" />
+  <use href="#prairie-pommier" transform="translate(742 145) scale(1.12)" />
+  <path d="M0 152Q313 128 436 149Q557 156 614 142C660 136 714 124 760 128V250H0Z" fill="url(#prairie-prairie)"/>
+  <path d="M568 152Q609 138 648 138Q712 123 761 127V134Q688 131 568 152Z" fill="#8edc72"/>
+  <path d="M603 153Q708 131 760 140L760 148Q718 143 603 153Z" fill="#bef18a"/>
+  <use href="#prairie-barriere" transform="translate(312 173) scale(0.97)" />
+  <use href="#prairie-barriere" transform="translate(625 163) scale(0.86)" />
+</g>
+<g id="prairie-champ">
+<path d="M0 179C340 168 431 176 502 166Q603 147 665 159Q746 166 766 150V250H0Z" fill="url(#prairie-prairie)"/>
+  <path d="M597 160Q678 151 760 170V184Q717 169 597 160Z" fill="#ade77f"/>
+  <path d="M512 171Q574 155 651 168Q579 164 512 171Z" fill="#e1f993"/>
+  <path d="M321 172Q418 162 498 180Q412 169 321 182Z" fill="#a5e277"/>
+  <path d="M304 192Q422 165 541 197Q433 181 304 202Z" fill="#d4f386"/>
+  <path d="M366 208Q441 187 522 202Q432 198 365 215Z" fill="#a0dc78"/>
+  <path d="M620 198Q705 175 760 182V187Q692 184 620 198Z" fill="#94d87d"/>
+  <path d="M599 243Q689 198 760 199V252H335Q405 201 508 213Q397 218 436 236Q492 228 599 243Z" fill="#73ce82"/>
+  <path d="M556 251Q642 211 760 210V251Z" fill="#63c384"/>
+  <path d="M613 251Q693 222 760 214V251Z" fill="#4eaf80"/>
+</g>
+<g id="prairie-jardin">
+  <use href="#prairie-herbe" transform="translate(389 188) scale(0.5)" fill="#3d9d6c"/>
+  <use href="#prairie-herbe" transform="translate(426 181) scale(0.33)" fill="#45b575"/>
+  <use href="#prairie-herbe" transform="translate(472 185) scale(0.46)" fill="#70be73"/>
+  <use href="#prairie-herbe" transform="translate(389 243) scale(1.32)" fill="#8ed66e"/>
+  <use href="#prairie-herbe" transform="translate(423 220) scale(0.61)" fill="#3d9d6c"/>
+  <use href="#prairie-herbe" transform="translate(473 230) scale(0.52)" fill="#45b575"/>
+  <use href="#prairie-herbe" transform="translate(502 239) scale(0.5)" fill="#70be73"/>
+  <use href="#prairie-herbe" transform="translate(516 245) scale(1.12)" fill="#8ed66e"/>
+  <use href="#prairie-herbe" transform="translate(567 243) scale(0.74)" fill="#3d9d6c"/>
+  <use href="#prairie-herbe" transform="translate(630 233) scale(0.42)" fill="#45b575"/>
+  <use href="#prairie-herbe" transform="translate(671 206) scale(0.38)" fill="#70be73"/>
+  <use href="#prairie-herbe" transform="translate(701 210) scale(0.62)" fill="#8ed66e"/>
+  <use href="#prairie-herbe" transform="translate(725 222) scale(1.2)" fill="#3d9d6c"/>
+  <use href="#prairie-herbe" transform="translate(745 230) scale(1.6)" fill="#45b575"/>
+  <use href="#prairie-herbe" transform="translate(694 246) scale(0.9)" fill="#70be73"/>
+  <use href="#prairie-herbe" transform="translate(644 246) scale(0.7)" fill="#8ed66e"/>
+  <use href="#prairie-herbe" transform="translate(730 183) scale(0.4)" fill="#3d9d6c"/>
+  <use href="#prairie-herbe" transform="translate(694 176) scale(0.32)" fill="#45b575"/>
+  <use href="#prairie-herbe" transform="translate(712 174) scale(0.4)" fill="#70be73"/>
+  <use href="#prairie-herbe" transform="translate(695 191) scale(0.32)" fill="#8ed66e"/>
+  <use href="#prairie-herbe" transform="translate(704 203) scale(0.39)" fill="#3d9d6c"/>
+  <use href="#prairie-herbe" transform="translate(757 199) scale(0.88)" fill="#45b575"/>
+  <use href="#prairie-fleur" transform="translate(379 203) scale(0.73)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(400 201) scale(0.51)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(426 204) scale(0.48)" fill="#fffde8"/>
+  <use href="#prairie-fleur" transform="translate(461 205) scale(0.38)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(447 227) scale(0.87)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(455 218) scale(0.47)" fill="#fffde8"/>
+  <use href="#prairie-fleur" transform="translate(475 198) scale(0.34)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(497 231) scale(0.63)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(533 240) scale(0.79)" fill="#fffde8"/>
+  <use href="#prairie-fleur" transform="translate(558 242) scale(0.48)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(625 237) scale(0.56)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(641 229) scale(0.36)" fill="#fffde8"/>
+  <use href="#prairie-fleur" transform="translate(680 235) scale(0.65)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(694 228) scale(0.8)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(723 232) scale(1.2)" fill="#fffde8"/>
+  <use href="#prairie-fleur" transform="translate(739 216) scale(0.62)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(696 213) scale(0.48)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(680 199) scale(0.47)" fill="#fffde8"/>
+  <use href="#prairie-fleur" transform="translate(722 182) scale(0.47)" fill="#fffbe5"/>
+  <use href="#prairie-fleur" transform="translate(738 189) scale(0.52)" fill="#ffda30"/>
+  <use href="#prairie-fleur" transform="translate(752 184) scale(0.82)" fill="#fffde8"/>
+</g>
+<rect width="100%" height="100%" fill="url(#prairie-brume)"/>
+</svg>

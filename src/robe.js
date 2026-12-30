@@ -32,13 +32,21 @@ float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float cell(vec3 p,out float id){vec3 i=floor(p),f=fract(p);float d=9.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 g=vec3(x,y,z),o=vec3(h13(i+g),h13(i+g+7.7),h13(i+g+3.3));vec3 r=g+o-f;float e=dot(r,r);if(e<d){d=e;id=h13(i+g+1.9);}}return sqrt(d);}
 vec3 coat(){
-  vec3 p=vRest; float fine=vn(p*vec3(420.,160.,420.)), soft=vn(p*5.); vec3 c=uBody*(.93+.10*soft+.05*fine);
+  vec3 p=vRest; float fine=vn(p*vec3(420.,160.,420.)), soft=vn(p*5.); vec3 c=uBody*(.85+.17*soft+.13*fine);
+  // Mèches et reflet satiné, en coordonnées de repos pour suivre le galop.
+  if(uCrin>.5){
+    float strand=vn(vec3(122.*p.x+28.*p.y,8.*p.y,198.*p.z));
+    c*=.64+.96*strand;
+  } else {
+    float hair=vn(p*vec3(44.,225.,180.));
+    c*=.91+.18*hair;
+  }
   float legs=1.-smoothstep(.50,.80,p.y+(p.x<0.?-.09:0.)+.05*vn(p*22.));
   vec2 q=p.xy-vec2(${HX[0]},${HX[1]}); vec2 hu=vec2(${Math.cos(HAng).toFixed(5)},${Math.sin(HAng).toFixed(5)}); float u=dot(q,hu), v=dot(q,vec2(-hu.y,hu.x)); float head=step(.93,p.x)*step(1.45,p.y);
   float muz=head*smoothstep(.44,.60,u+.03*soft), ear=head*smoothstep(.09,.20,v)*step(u,.2);
   if(uCrin<.5){
     float m=max(legs,max(muz*.75,ear*.8)); c=mix(c,uPts,m*uPtsK);
-    c*=1.-.10*smoothstep(1.15,.88,p.y)*step(.8,p.y);
+    c*=1.-.15*(1.-smoothstep(.88,1.15,p.y))*smoothstep(.70,.82,p.y);
     c=mix(c,uPts,uRaie*(1.-smoothstep(.006,.022,abs(p.z)))*step(p.x,.52)*step(1.40,p.y));
   }
   if(uMode>.5){ float id; 
@@ -60,9 +68,9 @@ vec3 coat(){
   return c;
 }`;
 function coatMaterial(crin) {
-  const m = new THREE.MeshStandardMaterial({ roughness: crin ? .78 : .60, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: crin ? .51 : .48, metalness: 0 });
   const U = m.userData.u = { uBody: { value: new THREE.Color('#8a4a22') }, uPts: { value: new THREE.Color('#1b1512') }, uAlt: { value: new THREE.Color('#fff') }, uHl: { value: new THREE.Color('#ffd23c') }, uHb: { value: new THREE.Color('#e0362f') },
-    uSock: { value: new THREE.Vector4(0, 0, 0, 0) }, uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uMode: { value: 0 }, uPtsK: { value: 1 }, uRaie: { value: 0 }, uHlOn: { value: 1 }, uSheen: { value: .5 }, uCrin: { value: crin ? 1 : 0 }, uFant: { value: 0 }, uEcor: { value: 0 } };
+    uSock: { value: new THREE.Vector4(0, 0, 0, 0) }, uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uMode: { value: 0 }, uPtsK: { value: 1 }, uRaie: { value: 0 }, uHlOn: { value: 1 }, uSheen: { value: .38 }, uCrin: { value: crin ? 1 : 0 }, uFant: { value: 0 }, uEcor: { value: 0 } };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COAT_VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=rest;vAo=ao;vHl=hl;vHb=hb;vBd=bd;vMt=mt;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COAT_FRAG)

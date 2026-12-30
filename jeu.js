@@ -764,13 +764,21 @@ float h13(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*
 float vn(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(mix(h13(i),h13(i+vec3(1,0,0)),f.x),mix(h13(i+vec3(0,1,0)),h13(i+vec3(1,1,0)),f.x),f.y),mix(mix(h13(i+vec3(0,0,1)),h13(i+vec3(1,0,1)),f.x),mix(h13(i+vec3(0,1,1)),h13(i+vec3(1,1,1)),f.x),f.y),f.z);}
 float cell(vec3 p,out float id){vec3 i=floor(p),f=fract(p);float d=9.;for(int x=-1;x<2;x++)for(int y=-1;y<2;y++)for(int z=-1;z<2;z++){vec3 g=vec3(x,y,z),o=vec3(h13(i+g),h13(i+g+7.7),h13(i+g+3.3));vec3 r=g+o-f;float e=dot(r,r);if(e<d){d=e;id=h13(i+g+1.9);}}return sqrt(d);}
 vec3 coat(){
-  vec3 p=vRest; float fine=vn(p*vec3(420.,160.,420.)), soft=vn(p*5.); vec3 c=uBody*(.93+.10*soft+.05*fine);
+  vec3 p=vRest; float fine=vn(p*vec3(420.,160.,420.)), soft=vn(p*5.); vec3 c=uBody*(.85+.17*soft+.13*fine);
+  // Mèches et reflet satiné, en coordonnées de repos pour suivre le galop.
+  if(uCrin>.5){
+    float strand=vn(vec3(122.*p.x+28.*p.y,8.*p.y,198.*p.z));
+    c*=.64+.96*strand;
+  } else {
+    float hair=vn(p*vec3(44.,225.,180.));
+    c*=.91+.18*hair;
+  }
   float legs=1.-smoothstep(.50,.80,p.y+(p.x<0.?-.09:0.)+.05*vn(p*22.));
   vec2 q=p.xy-vec2(${HX[0]},${HX[1]}); vec2 hu=vec2(${Math.cos(HAng).toFixed(5)},${Math.sin(HAng).toFixed(5)}); float u=dot(q,hu), v=dot(q,vec2(-hu.y,hu.x)); float head=step(.93,p.x)*step(1.45,p.y);
   float muz=head*smoothstep(.44,.60,u+.03*soft), ear=head*smoothstep(.09,.20,v)*step(u,.2);
   if(uCrin<.5){
     float m=max(legs,max(muz*.75,ear*.8)); c=mix(c,uPts,m*uPtsK);
-    c*=1.-.10*smoothstep(1.15,.88,p.y)*step(.8,p.y);
+    c*=1.-.15*(1.-smoothstep(.88,1.15,p.y))*smoothstep(.70,.82,p.y);
     c=mix(c,uPts,uRaie*(1.-smoothstep(.006,.022,abs(p.z)))*step(p.x,.52)*step(1.40,p.y));
   }
   if(uMode>.5){ float id; 
@@ -792,9 +800,9 @@ vec3 coat(){
   return c;
 }`;
 function coatMaterial(crin) {
-  const m = new THREE.MeshStandardMaterial({ roughness: crin ? .78 : .60, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ roughness: crin ? .51 : .48, metalness: 0 });
   const U = m.userData.u = { uBody: { value: new THREE.Color('#8a4a22') }, uPts: { value: new THREE.Color('#1b1512') }, uAlt: { value: new THREE.Color('#fff') }, uHl: { value: new THREE.Color('#ffd23c') }, uHb: { value: new THREE.Color('#e0362f') },
-    uSock: { value: new THREE.Vector4(0, 0, 0, 0) }, uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uMode: { value: 0 }, uPtsK: { value: 1 }, uRaie: { value: 0 }, uHlOn: { value: 1 }, uSheen: { value: .5 }, uCrin: { value: crin ? 1 : 0 }, uFant: { value: 0 }, uEcor: { value: 0 } };
+    uSock: { value: new THREE.Vector4(0, 0, 0, 0) }, uFace: { value: new THREE.Vector4(0, 0, 0, 0) }, uMode: { value: 0 }, uPtsK: { value: 1 }, uRaie: { value: 0 }, uHlOn: { value: 1 }, uSheen: { value: .38 }, uCrin: { value: crin ? 1 : 0 }, uFant: { value: 0 }, uEcor: { value: 0 } };
   m.onBeforeCompile = s => { Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + COAT_VERT).replace('#include <begin_vertex>', '#include <begin_vertex>\nvRest=rest;vAo=ao;vHl=hl;vHb=hb;vBd=bd;vMt=mt;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + COAT_FRAG)
@@ -805,197 +813,350 @@ function coatMaterial(crin) {
   return m;
 }
 
-// ====================================================================== LE SAUT : la piste défile, le cheval galope sur place
-// Sept parcours : v vitesse en m/s, tol marge pour partir (s), h hauteur des barres, cross herbe et obstacles fixes
-const COURSES = {
-  0: { v: 5.0, tol: .27, h: .5, l: ['croisillon', 'croisillon', 'vertical', 'croisillon'] },
-  question: { v: 5.8, tol: .2, h: .85, nu: 1, l: ['vertical'] },
-  demo: { v: 6.0, tol: .2, h: .85, nu: 1, l: ['vertical', 'oxer-montant', 'mur', 'croisillon', 'oxer-carre', 'spa'] },
-  1: { v: 5.2, tol: .25, h: .55, l: ['croisillon', 'croisillon', 'vertical', 'croisillon', 'vertical', 'croisillon'] },
-  2: { v: 5.6, tol: .23, h: .65, l: ['croisillon', 'vertical', 'croisillon', 'palanque', 'vertical', 'oxer-montant', 'vertical'] },
-  3: { v: 6.0, tol: .21, h: .75, l: ['vertical', 'palanque', 'oxer-montant', 'mur', 'croisillon', 'vertical', 'oxer-montant', 'mur'] },
-  4: { v: 6.3, tol: .195, h: .85, l: ['vertical', 'oxer-montant', 'bidet', 'palanque', 'oxer-carre', 'mur', 'vertical', 'bidet', 'oxer-carre'] },
-  5: { v: 6.6, tol: .18, h: .95, nu: 1, l: ['vertical', 'spa', 'oxer-carre', 'bidet', 'vertical+', 'oxer-carre', 'riviere', 'mur', 'spa', 'palanque'] },
-  6: { v: 7.2, tol: .175, h: 1, nu: 1, cross: 1, l: ['tronc', 'haie', 'table', 'tronc', 'directionnel', 'haie', 'pointe', 'table', 'directionnel', 'tronc'] },
-  7: { v: 7.5, tol: .155, h: 1.08, nu: 1, l: ['vertical', 'oxer-carre', 'spa', 'vertical+', 'oxer-montant', 'mur', 'riviere', 'bidet', 'oxer-carre+', 'vertical', 'spa', 'palanque'] } };
-// poses clés d'un saut : temps, assiette (degrés), encolure, épaule, genou, boulet, hanche, jarret, boulet postérieur
-const POSES = [
-  [0, 19, .05, .70, -1.60, -.80, -.46, .02, -.05],
-  [.22, 14, -.03, 1.02, -2.10, -1.05, -.70, .30, -.55],
-  [.5, 0, -.15, 1.00, -1.95, -1.00, -.74, .80, -.90],
-  [.76, -12, -.09, .64, -.72, -.45, -.46, 1.10, -1.00],
-  [1, -17, .06, .20, 0, -.05, .02, .70, -.55]];
-const poseSaut = u => { u = Math.min(1, Math.max(0, u)); let i = 0; while (i < POSES.length - 2 && u > POSES[i + 1][0]) i++; const a = POSES[i], b = POSES[i + 1], k = (u - a[0]) / (b[0] - a[0]), p = POSES[i - 1] || a, q = POSES[i + 2] || b, k2 = k * k, k3 = k2 * k;
-  return a.map((x, j) => j && .5 * (2 * x + (b[j] - p[j]) * k + (2 * p[j] - 5 * x + 4 * b[j] - q[j]) * k2 + (3 * x - p[j] - 3 * b[j] + q[j]) * k3)); };
+// Les ateliers statiques gardent leurs maillages, leur caméra et leur sélection
+// lorsque WebGL 2 est indisponible. Le canvas 2D remplace seulement le rendu.
+function renduOs(cv, THREE) {
+  const ctx = cv.getContext('2d');
+  if (!ctx) throw new Error('WebGL et Canvas indisponibles');
+  const projection = new THREE.Matrix4(), normale = new THREE.Matrix3(), v = new THREE.Vector3();
+  let image, fond, profondeur, arriere, sommets = new Float32Array(0);
+  const {smoothstep} = THREE.MathUtils;
+  cv.style.background = 'var(--studio)';
 
-// demi-largeur et hauteur à franchir ; les autres sont des verticaux de 1,02 m
-const GABARIT = { croisillon: [0, .50], palanque: [0, .98], mur: [.17, 1.06], bidet: [.1, 1.04], 'oxer-montant': [.55, 1.10], 'oxer-carre': [.55, 1.02], spa: [.95, 1.10], riviere: [1.35, .62], tronc: [.4, .92], haie: [.35, 1.0], table: [.65, 1.0], pointe: [.35, .95], directionnel: [.35, 1.0] };
+  function setSize(w, h) {
+    // Limiter le nombre de pixels sur les téléphones à très haute densité.
+    const e = Math.min(2, 1000 / Math.sqrt(w * h));
+    const largeur = Math.max(1, Math.round(w * e)), hauteur = Math.max(1, Math.round(h * e));
+    if (image && cv.width === largeur && cv.height === hauteur) return;
+    cv.width = largeur; cv.height = hauteur;
+    image = ctx.createImageData(largeur, hauteur);
+    arriere = null;
+    fond = new Uint32Array(image.data.buffer);
+    profondeur = new Float32Array(fond.length);
+  }
 
-function moteurSaut(X) {
-  const { THREE, S, uni, gr, cam, ctl, sol } = X, rad = Math.PI / 180, CG = [.02, 1.15], MONTURE = ['cheval', 'selle', 'filet', 'cavalier'];
-  let graine = 5; const alea = () => (graine = (graine * 16807) % 2147483647) / 2147483647, doux = x => (x = Math.min(1, Math.max(0, x))) * x * (3 - 2 * x), modulo = (a, b) => ((a % b) + b) % b;
-  // assiette th autour du centre de gravité, hauteur h, avance x
-  function placer(th, h, x = 0) { const c = Math.cos(th), s = Math.sin(th), px = x + CG[0] - (CG[0] * c - CG[1] * s), py = CG[1] - (CG[0] * s + CG[1] * c) + h; for (const k of MONTURE) { const g = gr[k]; if (!g) continue; g.rotation.set(0, 0, th); g.position.set(px, py, 0); }
-    if (gr.cavalier) { const { a, y, x } = CAV, k = Math.cos(a), q = Math.sin(a), tx = GENOU[0] - (GENOU[0] * k - GENOU[1] * q) + x, ty = GENOU[1] - (GENOU[0] * q + GENOU[1] * k) + y; gr.cavalier.rotation.z = th + a; gr.cavalier.position.set(px + tx * c - ty * s, py + tx * s + ty * c, 0); }
-    if (D) { const k = Math.min(1, Math.max(0, h - .11)); D.omb.material.opacity = .52 * (1 - .62 * k); D.omb.scale.setScalar(1 + .3 * k); } }
-  // le cavalier pivote autour du genou : a inclinaison, x et y déplacement par rapport à la selle
-  const GENOU = [.285, 1.375], CAV = { a: 0, x: 0, y: 0 };
-  // w : part du saut dans la pose, le reste vient du galop déjà écrit dans uL et uBob
-  function pose(u, w = 1) { const G = poseSaut(u - .035), D = poseSaut(u + .02), L = uni.uL.value, m = (a, b) => a + (b - a) * w;
-    for (let i = 0; i < 4; i++) { const P = i % 2 ? D : G, l = L[i], k = i < 2 ? 3 : 6; l.set(m(l.x, 0), m(l.y, P[k + 1]), m(l.z, P[k + 2]), m(0, P[k])); }
-    const B = uni.uBob.value; B.set(m(B.x, 0), m(B.y, 0), m(B.z, D[2])); CAV.a = m(CAV.a, u < .3 ? -.10 - .05 * doux(u / .3) : -.15 + .30 * doux((u - .3) / .6)); CAV.y = m(CAV.y, .02 * Math.sin(Math.PI * u)); CAV.x = 0; return D[1] * rad * w; }
-  // assis à l'arrêt, en équilibre au galop
-  function assiette(v, ph) { const w = 2 * Math.PI * ph; CAV.a = .13 * (1 - v) + v * (.02 + .035 * Math.sin(w + .4)); CAV.y = -.022 * (1 - v) + v * .014 * Math.cos(w); CAV.x = -.02 * (1 - v); }
+  // Les extrémités plus foncées de la robe de base suivent la pose au repos.
+  function extremites(x, y) {
+    if (x < .93 || y < 1.45) return 1 - smoothstep(y + (x < 0 ? -.09 : 0), .50, .80);
+    const u = (x - HX[0]) * HU[0] + (y - HX[1]) * HU[1];
+    const v = (y - HX[1]) * HU[0] - (x - HX[0]) * HU[1];
+    return u < .2 ? .8 * smoothstep(v, .09, .20) : .75 * smoothstep(u, .44, .60);
+  }
 
-  // ---------- décor qui défile
-  let D = null; const m4 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), v3 = new THREE.Vector3(), e3 = new THREE.Vector3(), col = new THREE.Color();
-  const grain = (taille, f) => { const t = X.tex(512, 512, (g, w, h) => { g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); graine = 5; f(g, w, h); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.userData = { taille }; return t; };
-  const tache = (g, w, h, x, y, dessin) => { for (const a of [-w, 0, w]) for (const b of [-h, 0, h]) if (x + a > -40 && x + a < w + 40 && y + b > -40 && y + b < h + 40) { g.save(); g.translate(x + a, y + b); dessin(); g.restore(); } };
-  function sable(g, w, h) { for (let i = 0; i < 700; i++) { const r = alea(), x = alea() * w, y = alea() * h, a = alea() * 3; g.fillStyle = r > .45 ? `rgba(122,86,34,${(.05 + .11 * alea()).toFixed(3)})` : `rgba(255,252,240,${(.25 + .4 * alea()).toFixed(3)})`; tache(g, w, h, x, y, () => { g.rotate(a); g.beginPath(); g.ellipse(0, 0, 2 + 8 * r, 1.5 + 3 * r, 0, 0, 7); g.fill(); }); }
-    for (let i = 0; i < 22; i++) { const x = alea() * w, y = alea() * h, a = (alea() - .5) * .9; tache(g, w, h, x, y, () => { g.rotate(a - Math.PI / 2); g.lineWidth = 5; g.strokeStyle = 'rgba(112,76,26,.30)'; g.beginPath(); g.arc(0, 0, 9, Math.PI * .85, Math.PI * 2.15); g.stroke(); }); } }
-  function gazon(g, w, h) { for (let i = 0; i < 1500; i++) { const x = alea() * w, y = alea() * h, a = (alea() - .5) * 1.4, l = 6 + 12 * alea(), c = alea(); g.strokeStyle = c > .5 ? `rgba(24,66,18,${(.10 + .14 * alea()).toFixed(3)})` : `rgba(250,255,200,${(.18 + .25 * alea()).toFixed(3)})`; tache(g, w, h, x, y, () => { g.rotate(a); g.lineWidth = 2.6; g.beginPath(); g.moveTo(0, 0); g.lineTo(l, 0); g.stroke(); }); }
-    for (let i = 0; i < 26; i++) { const x = alea() * w, y = alea() * h, c = alea() > .5 ? '#fff6c9' : '#ffffff'; tache(g, w, h, x, y, () => { g.fillStyle = c; g.beginPath(); g.arc(0, 0, 3.2, 0, 7); g.fill(); }); } }
-  function monter() { const g = new THREE.Group(), std = (o = {}) => new THREE.MeshStandardMaterial({ roughness: 1, ...o }), sol_ = (w, p, t, c, y) => { const mt = X.teinte(c, c === '--sable' ? std({ map: t }) : new THREE.MeshLambertMaterial({ map: t })), m = new THREE.Mesh(new THREE.PlaneGeometry(w, p), mt); m.rotation.x = -Math.PI / 2; m.position.y = y; m.receiveShadow = true; m.geometry.attributes.uv.array.forEach((v, i, a) => { a[i] = v * (i % 2 ? p : w) / t.userData.taille; }); g.add(m); return m; };
-    g.add(new THREE.Mesh(X.ciel.geometry, X.ciel.material));
-    const tH = grain(6, gazon), tS = grain(5.2, sable), tC = grain(6, gazon); const herbe = sol_(240, 200, tH, '--herbe', -.012), piste = sol_(240, 10.4, tS, '--sable', 0), cross = sol_(240, 5.2, tC, '--allee', 0);
-    const blanc = X.teinte('--lice', std({ roughness: .7 })), rails = new THREE.Group(); for (const y of [.62, 1.14]) { const b = new THREE.Mesh(new THREE.BoxGeometry(200, .12, .06), blanc); b.position.set(30, y, -5.3); rails.add(b); } g.add(rails);
-    const pot = new THREE.InstancedMesh(new THREE.BoxGeometry(.12, 1.3, .12), blanc, 56); pot.frustumCulled = false; rails.add(pot);
-    const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, .62, -.17, 0, 0, -.34, 0], 3)); tri.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3)); const fan = new THREE.InstancedMesh(tri, new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), 20), mats = new THREE.InstancedMesh(new THREE.CylinderGeometry(.025, .03, 2.5, 6), blanc, 20); fan.frustumCulled = mats.frustumCulled = false; for (let i = 0; i < 20; i++) fan.setColorAt(i, col.set(['#d8342c', '#ffd02e', '#2150b8', '#f7f9ff'][i % 4])); rails.add(fan, mats);
-    // arbres : trois boules par arbre, replacées une à une quand elles sortent derrière
-    const bo = new THREE.SphereGeometry(1, 16, 11); { const p = bo.attributes.position; for (let i = 0; i < p.count; i++) { const a = p.getX(i), b = p.getY(i), c = p.getZ(i), k = 1 + .07 * Math.sin(a * 6 + b * 5) + .06 * Math.sin(c * 7 + b * 3) + .03 * Math.sin(a * 13 + c * 11); p.setXYZ(i, a * k, b * k, c * k); } bo.computeVertexNormals(); }
-    graine = 11; const pieds = [], boules = []; for (let i = 0; i < 34; i++) { const x = i / 34 * 150 + alea() * 2.5, z = -(12 + alea() * alea() * 28), h = 2.0 + alea() * 2.0; pieds.push([x, z, h]); for (let j = 0; j < 3; j++) boules.push([x + (alea() - .5) * h * .8, h * (.95 + .28 * j), z + (alea() - .5) * h * .8, h * (.62 - .12 * j), alea()]); }
-    const arb = new THREE.InstancedMesh(bo, new THREE.MeshLambertMaterial(), boules.length), tro = new THREE.InstancedMesh(new THREE.CylinderGeometry(.13, .2, 1, 7), X.teinte('--tronc', new THREE.MeshLambertMaterial()), pieds.length); arb.frustumCulled = tro.frustumCulled = false; g.add(arb, tro);
-    [[-46, -66, 30, 11], [20, -92, 48, 17], [92, -74, 42, 14], [150, -30, 40, 13], [150, 40, 38, 12]].forEach(([x, z, r, h]) => { const c = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14), X.teinte('--colline', new THREE.MeshBasicMaterial())); c.scale.set(r, h, r); c.position.set(x, -1.5, z); g.add(c); });
-    const nu = X.teinte('--nuage', new THREE.MeshBasicMaterial({ transparent: true, opacity: .92 })); [[66, 30, -62, 1.1], [92, 38, -10, 1.2], [20, 36, -80, 1], [-30, 34, -70, .9]].forEach(([x, y, z, k]) => { for (let j = 0; j < 5; j++) { const c = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), nu); c.scale.set((5 - Math.abs(j - 2) * 1.1) * k, (1.9 - Math.abs(j - 2) * .45) * k, 2.4 * k); c.position.set(x + (j - 2) * 3 * k, y + (j % 2) * .6, z + (j - 2) * 3 * k * (z > -30 ? 1 : 0)); g.add(c); } });
-    // zone d'appel et poussière
-    const zone = std({ color: '#2f62e0', transparent: true, opacity: .66, depthWrite: false }), trait = std({ color: '#fff', transparent: true, opacity: .95, depthWrite: false }), pous = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), X.teinte('--sable', new THREE.MeshLambertMaterial({ transparent: true, opacity: .62, depthWrite: false })), 26); pous.frustumCulled = false; g.add(pous);
-    // ombre portée sous le cheval : elle s'éclaircit et s'étale quand il s'élève
-    const omb = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.5), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: .5, map: X.tex(128, 128, (c, w) => { const r = c.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); r.addColorStop(0, 'rgba(38,24,6,1)'); r.addColorStop(.45, 'rgba(38,24,6,.62)'); r.addColorStop(1, 'rgba(38,24,6,0)'); c.fillStyle = r; c.fillRect(0, 0, w, w); }) })); omb.rotation.x = -Math.PI / 2; omb.position.set(-.06, .014, 0); omb.renderOrder = 1; g.add(omb);
-    S.add(g); D = { g, omb, tH, tS, tC, piste, cross, rails, pot, fan, mats, arb, tro, pieds, boules, zone, trait, pous, grains: Array.from({ length: 26 }, () => ({ t: 9 })), k: 0 }; teindre(); return g; }
-  function teindre() { if (!D) return; const a = X.col('--arbre1'), b = X.col('--arbre2'); D.boules.forEach((t, i) => D.arb.setColorAt(i, col.lerpColors(a, b, t[4]))); D.arb.instanceColor.needsUpdate = true; }
-  function defiler(s) { for (const t of [D.tH, D.tS, D.tC]) t.offset.x = (s / t.userData.taille) % 1; const P = 150, x0 = -34;
-    D.boules.forEach((t, i) => { m4.compose(v3.set(modulo(t[0] - s - x0, P) + x0, t[1], t[2]), q0, e3.set(t[3], t[3] * .92, t[3])); D.arb.setMatrixAt(i, m4); }); D.pieds.forEach((t, i) => { m4.compose(v3.set(modulo(t[0] - s - x0, P) + x0, t[2] * .4, t[1]), q0, e3.set(1, t[2] * .8, 1)); D.tro.setMatrixAt(i, m4); }); D.arb.instanceMatrix.needsUpdate = D.tro.instanceMatrix.needsUpdate = true;
-    if (D.rails.visible) { for (let i = 0; i < 56; i++) { m4.makeTranslation(i * 2.5 - 24 - modulo(s, 2.5), .65, -5.3); D.pot.setMatrixAt(i, m4); } for (let i = 0; i < 20; i++) { const x = modulo(i * 7.5 - s + 24, 150) - 24; m4.makeTranslation(x, 2.5, -5.42); D.fan.setMatrixAt(i, m4); m4.makeTranslation(x, 1.25, -5.42); D.mats.setMatrixAt(i, m4); } D.pot.instanceMatrix.needsUpdate = D.fan.instanceMatrix.needsUpdate = D.mats.instanceMatrix.needsUpdate = true; } }
-  function souffler(x, n = 9) { for (let i = 0; i < n; i++) { const p = D.grains[D.k++ % 26]; Object.assign(p, { t: 0, x: x + (alea() - .5) * .3, y: .05, z: (alea() - .5) * .5, vx: (alea() - .5) * 1.2, vy: .5 + alea() * .9, vz: (alea() - .5) * 1.4, r: .05 + alea() * .07 }); } }
-  function poussiere(dt, ds) { D.grains.forEach((p, i) => { p.t += dt; const k = p.t / .7; if (k < 1) { p.x += p.vx * dt - ds; p.y += p.vy * dt; p.vy -= 1.6 * dt; p.z += p.vz * dt; } const r = k < 1 ? p.r * (1 + 1.6 * k) * (1 - k * k) : 0; m4.compose(v3.set(p.x || 0, p.y || 0, p.z || 0), q0, e3.set(r, r * .8, r)); D.pous.setMatrixAt(i, m4); }); D.pous.instanceMatrix.needsUpdate = true; }
+  // Les obstacles sont des assemblages dont la couleur est stockée par sommet.
+  const teintes = new WeakMap();
+  function palette(attr) {
+    if (!teintes.has(attr)) {
+      const couleurs=new Uint32Array(attr.count), c=new THREE.Color();
+      for (let i=0;i<attr.count;i++) couleurs[i]=c.fromBufferAttribute(attr,i).getHex();
+      teintes.set(attr,couleurs);
+    }
+    return teintes.get(attr);
+  }
+  function dessiner(me, cam, fantome, squelette, transparent = false) {
+    const {position, normal, ao, hl, hb, rest, bd, mt} = me.geometry.attributes;
+    const teintesObjet=me.material.vertexColors && me.geometry.attributes.color ? palette(me.geometry.attributes.color) : null;
+    const indices = me.geometry.index.array, w = cv.width, h = cv.height;
+    const mat = me.material, robe = mat.userData.u;
+    const corps = !fantome && me.name === 'corps', muscles = corps && robe.uEcor.value;
+    const teinte = fantome ? 0x37536e : (robe ? robe.uBody.value : mat.color).getHex();
+    const points = corps ? robe.uPts.value.getHex() : 0;
+    const jaune = !fantome && hl?.array, rouge = !fantome && hb?.array;
+    const deuxFaces = !squelette && mat.side === THREE.DoubleSide;
+    const r = teinte >> 16, g = (teinte >> 8) & 255, b = teinte & 255;
+    // Garder les montants du filet lisibles sur une robe baie ou noire.
+    const exposition = corps && !muscles ? 1 + .48 * (1 - smoothstep(r, 85, 200)) : 1;
+    const oeil = !squelette && me.name === 'oeil3d';
+    projection.multiplyMatrices(cam.matrixWorldInverse, me.matrixWorld);
+    normale.getNormalMatrix(projection);
+    projection.premultiply(cam.projectionMatrix);
+    if (sommets.length < 5 * position.count) sommets = new Float32Array(5 * position.count);
+    const s = sommets;
+    for (let i = 0, j = 0; i < position.count; i++, j += 5) {
+      v.fromBufferAttribute(position, i).applyMatrix4(projection);
+      s[j] = (.5 + .5 * v.x) * w - .5;
+      s[j + 1] = (.5 - .5 * v.y) * h - .5;
+      s[j + 2] = v.z;
+      v.fromBufferAttribute(normal, i).applyMatrix3(normale);
+      if (!squelette) v.normalize();
+      const lumiere = Math.max(0, -.38 * v.x + .68 * v.y + .62 * v.z);
+      s[j + 3] = mat.isMeshBasicMaterial ? 1 :
+        (.56 + .57 * lumiere) * (.56 + .44 * (ao ? ao.array[i] : 1));
+      if (oeil) s[j + 4] = Math.max(0, -.23*v.x + .39*v.y + .89*v.z) ** 75;
+      if (corps) s[j + 4] = muscles ? rest.getY(i) :
+        extremites(rest.getX(i), rest.getY(i)) * robe.uPtsK.value;
+    }
 
-  // ---------- obstacles de la course
-  const bib = {}; let c = null; const matObs = (() => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .75, side: THREE.DoubleSide }); return m; })();
-  const chiffre = n => X.tex(96, 96, g => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(3, 3, 90, 90, 12); g.fill(); g.lineWidth = 5; g.strokeStyle = '#14224a'; g.stroke(); g.fillStyle = '#14224a'; g.font = "800 72px 'Sofia Sans Condensed','Arial Narrow',sans-serif"; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(n, 48, 53); });
-  function modele(nom, h) { const id = (COURSES[6].l.includes(nom) ? 'cx-' : 'ob-') + nom, k = id + h; if (!bib[k]) bib[k] = obstaclesGeo(THREE, { pieces: 1, h, ids: [id] })[id]; return bib[k]; }
-  function planter(nom, x, K, num) { const [E, H] = GABARIT[nom] || [0, 1.02], cross = COURSES[6].l.includes(nom), kh = cross || nom === 'mur' || nom === 'riviere' ? 1 : K.h, f = modele(nom, kh), g = new THREE.Group(), pi = []; g.rotation.y = Math.PI / 2;
-    const fixe = new THREE.Mesh(f.fixe, matObs); fixe.castShadow = fixe.receiveShadow = true; g.add(fixe); f.mobiles.forEach(({ g: geo, m }) => { const b = new THREE.Mesh(geo, matObs); b.castShadow = b.receiveShadow = true; b.position.copy(m); b.userData = { m }; g.add(b); pi.push(b); });
-    const o = { nom, x, E, H: nom === 'palanque' ? (kh < .9 ? .75 : .98) : H * kh, g, pi, tombe: [], d0: 2.75 + E * .6, passe: false };
-    if (!K.nu) { const a = K.tol * K.v, l = 2 * a, z = new THREE.Mesh(new THREE.PlaneGeometry(2.7, l), D.zone), t = new THREE.Mesh(new THREE.PlaneGeometry(2.7, .07), D.trait); z.rotation.x = t.rotation.x = -Math.PI / 2; z.position.set(0, .006, -(o.d0 + .25 * a) + .55); t.position.set(0, .009, -o.d0 + .55); z.receiveShadow = true; g.add(z, t); }
-    if (num && !K.sansNumero) { const p = new THREE.Mesh(new THREE.BoxGeometry(.42, .42, .03), [0, 1, 2, 3, 4, 5].map(i => i > 3 ? new THREE.MeshBasicMaterial({ map: chiffre(num) }) : new THREE.MeshBasicMaterial({ color: '#14224a' }))); p.position.set(cross ? 2.35 : 2.55, .34, -E - .15); g.add(p); }
-    g.position.x = 999; D.g.add(g); return o; }
-  function nettoyer() { if (c) for (const o of c.obs) D.g.remove(o.g); c = null; }
+    // Coordonnées barycentriques par pixel, profondeur et éclairage interpolés.
+    const pixels = image.data;
+    for (let i = 0; i < indices.length; i += 3) {
+      const ia = indices[i], ic = indices[i+1], id = indices[i+2];
+      const a = 5 * ia, c = 5 * ic, d = 5 * id;
+      const x = s[a], y = s[a+1], dx = s[c]-x, dy = s[c+1]-y, ex = s[d]-x, ey = s[d+1]-y;
+      const det = dx * ey - dy * ex;
+      if (deuxFaces ? Math.abs(det) < 1e-6 : det >= -1e-6) continue;
+      const x0 = Math.max(0, Math.ceil(Math.min(x, s[c], s[d])));
+      const x1 = Math.min(w-1, Math.floor(Math.max(x, s[c], s[d])));
+      const y0 = Math.max(0, Math.ceil(Math.min(y, s[c+1], s[d+1])));
+      const y1 = Math.min(h-1, Math.floor(Math.max(y, s[c+1], s[d+1])));
+      if (x1 < x0 || y1 < y0) continue;
+      // Une zone peut couper le triangle. Interpoler les distances signées
+      // avant de décider de la couleur, comme dans le shader des ateliers.
+      const bon = jaune && (jaune[ia] > 0 || jaune[ic] > 0 || jaune[id] > 0);
+      const faux = rouge && (rouge[ia] > 0 || rouge[ic] > 0 || rouge[id] > 0);
+      for (let py = y0; py <= y1; py++) {
+        for (let px = x0; px <= x1; px++) {
+          const u = ((px-x) * ey - (py-y) * ex) / det;
+          const t = ((py-y) * dx - (px-x) * dy) / det;
+          if (u < 0 || t < 0 || u+t > 1) continue;
+          const f = 1-u-t, p = py * w + px;
+          const z = f*s[a+2] + u*s[c+2] + t*s[d+2];
+          if (z < -1 || z >= profondeur[p]) continue;
+          profondeur[p] = z;
+          const l = f*s[a+3] + u*s[c+3] + t*s[d+3];
+          let R = r, G = g, B = b;
+          if (teintesObjet) {
+            const c=teintesObjet[ia]; R=c>>16; G=(c>>8)&255; B=c&255;
+          }
+          if (faux && f*rouge[ia] + u*rouge[ic] + t*rouge[id] > 0) {
+            R = 240; G = 55; B = 42;
+          } else if (bon && f*jaune[ia] + u*jaune[ic] + t*jaune[id] > 0) {
+            R = 255; G = 192; B = 0;
+          } else if (muscles) {
+            const bord = f*bd.array[ia] + u*bd.array[ic] + t*bd.array[id];
+            const nuance = f*mt.array[ia] + u*mt.array[ic] + t*mt.array[id];
+            const y = f*s[a+4] + u*s[c+4] + t*s[d+4];
+            const muscle = bord < -.5 ? 1 : smoothstep(bord, .035, .075);
+            const k = muscle * smoothstep(y, .56, .68);
+            R = 228 + k * (bord < -.5 ? -50 : -69 + 48*nuance);
+            G = 212 + k * (bord < -.5 ? -61 : -150 + 44*nuance);
+            B = 190 + k * (bord < -.5 ? -60 : -135 + 39*nuance);
+          } else if (corps) {
+            const k = f*s[a+4] + u*s[c+4] + t*s[d+4];
+            R = (1-k)*r*exposition + k*(points >> 16);
+            G = (1-k)*g*exposition + k*((points >> 8) & 255);
+            B = (1-k)*b*exposition + k*(points & 255);
+          } else if (oeil) {
+            const reflet = 200 * (f*s[a+4] + u*s[c+4] + t*s[d+4]);
+            R += reflet; G += reflet; B += reflet;
+          }
+          const j = p * 4;
+          if (transparent && arriere[j+3]) {
+            const k = mat.opacity;
+            pixels[j] = k*l*R + (1-k)*arriere[j];
+            pixels[j+1] = k*l*G + (1-k)*arriere[j+1];
+            pixels[j+2] = k*l*B + (1-k)*arriere[j+2];
+            pixels[j+3] = 255;
+          } else {
+            pixels[j] = l*R; pixels[j+1] = l*G; pixels[j+2] = l*B;
+            pixels[j+3] = fantome ? 65 : transparent ? mat.opacity * 255 : 255;
+          }
+        }
+      }
+    }
+  }
 
-  // ---------- la course
-  function course(n, o = {}) { if (!D) monter(); nettoyer(); plan = 0; uni.uPli.value.set(0, 0); const K = COURSES[n]; graine = o.graine || 1 + Math.floor(Math.random() * 1e6); D.piste.visible = D.rails.visible = !K.cross; D.cross.visible = !!K.cross; D.pous.visible = !K.cross;
-    c = { n, K, auto: !!o.auto, sur: o.sur || {}, s: 0, v: 0, t: 0, etat: 'pret', obs: [], i: 0, saut: null, sol: 9, barres: 0, refus: 0, parfaits: 0, ici: 0 };
-    let x = 17; K.l.forEach((nom, i) => { const lie = nom.endsWith('+'); nom = nom.replace('+', ''); c.obs.push(planter(nom, x, K, typeof n === 'string' ? 0 : i + 1)); x += lie ? 7.9 + (GABARIT[K.l[i + 1]] || [0])[0] : (5 + Math.floor(alea() * 3)) * 3.7; }); c.fin = c.obs[c.obs.length - 1].x + 9;
-    uni.uVent.value = 0; GAL.v0 = K.v; GAL.duty = .33 - .012 * (K.v - 5); GAL.amp0 = .50 + .022 * (K.v - 5); GAL.cyc = 2.04 * GAL.amp0 / (GAL.duty * K.v); X.allure(null); uni.uDyn.value = 1; placer(0, 0); defiler(0); poussiere(9, 0); ranger(); if (o.auto) partir(); return c; }
-  const GAL = { id: 'galop-saut', temps: [['PG'], ['PD', 'AG'], ['AD']], cyc: .64, duty: .30, amp: .55, amp0: .55 };
-  // une question de théorie est un obstacle : franchi si la réponse est bonne, renversé sinon
-  let tour = 0; function question() { const l = ['vertical', 'oxer-montant', 'mur', 'croisillon', 'oxer-carre', 'palanque']; COURSES.question.l = [l[tour++ % l.length]]; course('question', { graine: 7 + tour }); const o = c.obs[0]; o.x = 5.4 + o.E; c.fin = o.x + 5.5; ranger(); cadrer(2); }
-  function verdict(ok) { if (c?.n !== 'question' || c.etat !== 'pret') return; c.force = ok ? 'passe' : 'barre'; c.auto = true; c.v = c.K.v * .8; partir(); }
-  function partir() { if (c?.etat !== 'pret') return; c.etat = 'galop'; X.allure(GAL, 1); c.sur.depart?.(); }
-  function ranger() { for (const o of c.obs) { if (c.n === 'demo' && o.x - c.s < -17) { o.x = Math.max(...c.obs.map(q => q.x)) + (5 + Math.floor(alea() * 3)) * 3.7; o.passe = false; } const x = o.x - c.s; o.g.visible = x > -16 && x < 88; o.g.position.x = x; } }
-  const marge = () => c.K.tol * c.K.v;
-  // l'appui sur l'écran : on juge la distance entre le cheval et le milieu de l'obstacle
-  function appel() { if (!c) return; if (c.etat === 'pret') return partir(); if (c.etat !== 'galop' || c.saut) return; const o = c.obs[c.i], a = marge(), d = o ? o.x - c.s : 99, e = o ? d - o.d0 : 99; let j = { s0: c.s, D: 2.1, H: .42, u: 0 };
-    if (e <= 1.25 * a + 1.5) { const bon = e <= 1.25 * a && e >= -.75 * a, H = Math.max(.32, o.H - .36); if (bon) j = { ...j, o, D: Math.max(d, 2 + o.E * .6), H, v: c.force === 'barre' ? 'barre' : Math.abs(e) <= .36 * a ? 'parfait' : 'passe', ...(c.force === 'barre' ? { H: H * .74 } : {}) }; else if (c.K.cross) return refuser(o); else j = { ...j, o, D: e > 0 ? Math.min(d, 3.1 + o.E) : Math.max(d, 1.5 + o.E * .5), H: H * (e > 0 ? .74 : .9), v: 'barre' }; } c.saut = j; souffler(-.7, 6); c.sur.appel?.(); }
-  function refuser(o) { c.etat = 'refus'; c.t = 0; c.v1 = c.v; c.d1 = Math.max(.05, o.x - c.s - 1.22 - o.E); c.refus++; c.sur.refus?.(o, c); }
-  function tomber(o) { if (!o.pi.length || o.tombe.length) return; const mur = o.nom === 'mur', haut = Math.max(...o.pi.map(p => p.userData.m.y)); const l = mur ? o.pi.filter((_, i) => i > 0 && i < 5) : o.pi.filter(p => p.userData.m.y > haut - .05).slice(-2); for (const b of l) o.tombe.push({ b, vy: .6 + alea() * .5, vz: 1.2 + alea() * 1.0, w: [(alea() - .5) * 2.4, (alea() - .5) * 1.4, (alea() - .5) * 1.4], n: 0 }); c.barres++; o.faute = true; c.sur.barre?.(o, c); }
-  function chute(dt) { for (const o of c.obs) for (const t of o.tombe) { if (t.n > 5) continue; const p = t.b.position; t.vy -= 9.8 * dt; p.y += t.vy * dt; p.z += t.vz * dt; t.b.rotation.x += t.w[0] * dt; t.b.rotation.y += t.w[1] * dt; t.b.rotation.z += t.w[2] * dt; const y0 = o.nom === 'mur' ? .1 : .055; if (p.y < y0) { p.y = y0; t.n++; t.vy = Math.abs(t.vy) * .28; t.vz *= .5; t.w = t.w.map(x => x * .35); t.b.rotation.z *= .3; } } }
+  function render(gr, cam, scn = 'squelette', fils) {
+    if (!image) return;
+    const squelette = scn === 'squelette';
+    const groupes = squelette ? [gr.cheval, gr.squelette] : Object.values(gr);
+    if (scn === 'aplombs' && fils) groupes.push(fils);
+    fond.fill(0);
+    profondeur.fill(1);
+    let queue;
+    for (const groupe of groupes) {
+      if (!groupe?.visible) continue;
+      // Seuls les os passent toujours devant la silhouette. Les équipements
+      // et les fils à plomb partagent le tampon de profondeur du cheval.
+      if (groupe === gr.squelette) profondeur.fill(1);
+      groupe.updateMatrixWorld();
+      for (const me of groupe.children) {
+        if (!me.visible || !me.isMesh) continue;
+        if (scn === 'aplombs' && me.name === 'queue' && me.material.opacity < 1) queue = me;
+        else dessiner(me, cam, squelette && groupe === gr.cheval, squelette);
+      }
+    }
+    // Vue arrière des aplombs. Une seule couche par pixel, même lorsque
+    // plusieurs mèches se superposent devant les postérieurs.
+    if (queue) {
+      arriere ??= new Uint8ClampedArray(image.data.length);
+      arriere.set(image.data);
+      dessiner(queue, cam, false, false, true);
+    }
+    ctx.putImageData(image, 0, 0);
+  }
+  return { setSize, render };
+}
 
-  // ---------- un pas de temps
-  function pas(dt) { if (!c) return; const K = c.K; let ds = 0; c.t += dt;
-    if (c.etat === 'galop' || c.etat === 'arrivee') { const vt = c.etat === 'arrivee' ? 0 : K.v; c.v = c.etat === 'arrivee' ? Math.max(0, c.v - dt * 3.1) : c.v + (vt - c.v) * Math.min(1, dt * 2.6); ds = c.v * dt; c.s += ds; const al = X.al; if (al) { al.v = .35 + .65 * c.v / K.v; GAL.amp = GAL.amp0 * (.30 + .70 * c.v / K.v); } assiette(c.v / K.v, al ? al.c : 0); uni.uVent.value = .75 * c.v / K.v;
-      if (c.saut) { const j = c.saut; j.u = (c.s - j.s0) / (2 * j.D); if (j.o && !j.fait && c.s > j.o.x - (j.v === 'barre' ? .55 : 0)) { j.fait = true; if (j.v === 'barre') tomber(j.o); else { if (j.v === 'parfait') c.parfaits++; c.sur.passe?.(j.o, j.v === 'parfait', c); } }
-        if (j.u >= 1) { if (j.o) { j.o.passe = true; c.i = c.n === 'demo' ? (c.i + 1) % c.obs.length : c.i + 1; } c.saut = null; c.sol = 0; souffler(.6); c.sur.recu?.(); } }
-      c.sol += dt; const j = c.saut, w = j ? doux(j.u / .13) : 1 - doux(c.sol / .16); if (w > 0) { const u = j ? j.u : 1, th = pose(u, w); placer(th, w * .11 + (j ? j.H * 4 * u * (1 - u) : 0)); } else placer(0, 0);
-      if (c.etat === 'galop' && !c.saut) { const o = c.obs[c.i]; if (o) { const d = o.x - c.s; if (c.auto && d <= o.d0 + c.ici) { c.ici = (alea() - .5) * .3; appel(); } else if (d < o.d0 - .75 * marge() - .03) refuser(o); } else if (c.s > c.fin) { c.etat = 'arrivee'; c.t = 0; } }
-      if (c.etat === 'arrivee' && c.v <= .02) { X.allure(null); uni.uDyn.value = 1; c.etat = 'fini'; c.t = 0; } }
-    else if (c.etat === 'refus') { const k = Math.min(1, c.t / .30), d = c.d1 * (1 - (1 - k) * (1 - k)); ds = d - (c.dr || 0); c.dr = d; c.s += ds; if (X.al) { X.allure(null); uni.uDyn.value = 1; } const L = uni.uL.value, f = doux(k) * (1 - doux((c.t - .75) / .4)); L[0].set(.10 * f, 0, 0, .34 * f); L[1].set(.04 * f, 0, 0, .26 * f); L[2].set(0, .42 * f, 0, .40 * f); L[3].set(0, .34 * f, 0, .30 * f); uni.uBob.value.set(-.02 * f, 0, .22 * f); assiette(0, 0); CAV.a -= .30 * f; uni.uVent.value *= .9; placer(7 * rad * f, -.05 * f);
-      if (c.t > 1.35) { c.dr = 0; if (c.refus >= 3) { c.etat = 'fini'; c.elimine = true; c.t = 0; } else { c.s = c.obs[c.i].x - 13; c.v = K.v * .8; c.etat = 'galop'; c.sol = 9; X.allure(GAL, 1); c.sur.reprise?.(); } } }
-    else if (c.etat === 'fini') { if (!c.dit && c.t > .5) { c.dit = true; c.sur.fin?.(bilan()); } }
-    else if (c.etat === 'pret') { assiette(0, 0); uni.uBob.value.set(0, 0, .015 * Math.sin(c.t * 1.3)); // « non » de la tête quand le parcours est fermé
-      if (c.non != null) { c.non += dt; const k = c.non, a = k < 1.7 ? Math.sin(k * 11) * Math.sin(Math.PI * k / 1.7) : 0; uni.uPli.value.set(0, 1.5 * a); if (k >= 1.7) { c.non = null; uni.uPli.value.set(0, 0); } } placer(0, 0); }
-    chute(dt); poussiere(dt, ds); defiler(c.s); ranger(); uni.uTime.value += dt; X.majOmbre(); }
-  const bilan = () => ({ n: c.n, barres: c.barres, refus: c.refus, parfaits: c.parfaits, total: c.obs.length, cross: !!c.K.cross, elimine: !!c.elimine, points: c.barres * 4 + c.refus * (c.K.cross ? 20 : 4) });
-  // image arrêtée au-dessus du premier obstacle
-  function image(u) { c.s = c.obs[0].x - 2.6 + 5.2 * u; uni.uL.value.forEach(l => l.set(0, 0, 0, 0)); uni.uBob.value.set(0, 0, 0); assiette(0, 0); uni.uVent.value = .6; const th = pose(u, 1); placer(th, .11 + c.obs[0].H * 4 * u * (1 - u) * .9); defiler(c.s); ranger(); c.etat = 'image'; X.majOmbre(); }
-  let plan = 0;
-  // ---------- caméra : en hauteur derrière le cheval sur un téléphone, de côté sur un écran large
-  function cadrer(p) { if (p != null) plan = p; if (plan === 2) { cam.fov = 26; ctl.minDistance = .1; ctl.maxDistance = 90; const e = Math.max(1, 1.5 / (X.W / X.H)); ctl.target.set(1.7, 1.28, 0); cam.position.set(1.7 - 3.6 * e, 1.28 + 1.0 * e, 7.9 * e); cam.updateProjectionMatrix(); ctl.update(); return X.maj(); } if (plan) { cam.fov = 30; ctl.minDistance = .1; ctl.maxDistance = 90; const e = X.W / X.H < .9; ctl.target.set(e ? .75 : .1, e ? 1.02 : 1.45, 0); cam.position.set(e ? 5.3 : 5.0, e ? 2.0 : 1.9, e ? 5.6 : 4.4); cam.updateProjectionMatrix(); ctl.update(); return X.maj(); } const r = X.W / X.H, k = doux((r - .75) / .9), m = (a, b) => a + (b - a) * k; cam.fov = m(43, 32); ctl.minDistance = .1; ctl.maxDistance = 90; ctl.target.set(m(4.2, 3.2), m(1.0, 1.25), m(-.75, 0)); cam.position.set(m(-7.9, -4.6), m(4.2, 2.9), m(4.3, 10.6)); cam.updateProjectionMatrix(); ctl.update(); X.maj(); }
-  function lumiere() { sol.position.set(-3.4, 9.5, 6.2); Object.assign(sol.shadow.camera, { left: -4.2, right: 9.5, top: 5, bottom: -6.5, near: .5, far: 30 }); sol.shadow.camera.updateProjectionMatrix(); X.majOmbre(); }
-  return { question, verdict, placer, pose, image, monter, course, appel, partir, pas, cadrer, lumiere, teindre, nettoyer, montrer: b => { if (D) D.g.visible = b; }, non: () => { if (c) c.non = 0; }, get c() { return c; }, get decor() { return D; }, bilan };
+// Le décor lointain est un panorama Cycles. La piste, les barrières et le cheval
+// restent des objets 3D. Aucune géométrie des bâtiments à charger sur le téléphone.
+function decorHaras(THREE, col, maj) {
+  const globe = new THREE.SphereGeometry(108, 48, 24);
+  const u = {jour: {value:1}, pret:{value:0}, haras:{value:null},
+    a:{value:col('--ciel')}, b:{value:col('--horizon')}, fond:{value:col('--studio')}};
+  const vertexShader = `
+    varying vec3 direction;
+    void main() {
+      direction = position;
+      vec4 clip = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.);
+      gl_Position = clip.xyww;
+    }`;
+  const ciel = new THREE.Mesh(globe, new THREE.ShaderMaterial({
+    uniforms:u, vertexShader, depthWrite:false, side:THREE.BackSide,
+    fragmentShader:`
+    varying vec3 direction;
+    uniform sampler2D haras;
+    uniform float jour, pret;
+    uniform vec3 a,b;
+    void main(){
+      vec3 d=normalize(direction);
+      float lon=atan(d.x,-d.z)*.15915494+.546;
+      float lat=asin(clamp(d.y,-1.,1.));
+      vec3 base=mix(b,a,smoothstep(-.02,.37,lat));
+      float v=((lat+.035)*2.1+.055)/.835;
+      // Corriger la dérivée de la longitude au passage de -pi à +pi.
+      vec2 uv=vec2(lon,clamp(v,.001,.999));
+      vec2 dx=dFdx(uv),dy=dFdy(uv);
+      dx.x-=floor(dx.x+.5); dy.x-=floor(dy.x+.5);
+      vec3 parc=textureGrad(haras,uv,dx,dy).rgb;
+      parc=mix(parc,vec3(.69,.78,.88),.12);
+      parc=mix(parc*vec3(.11,.18,.36),parc,jour);
+      float f=pret*smoothstep(-.06,.04,v)*(1.-smoothstep(.75,1.,v));
+      gl_FragColor=vec4(mix(base,parc,f),1.);
+      #include <colorspace_fragment>
+    }`
+  }));
+  ciel.frustumCulled = false;
+  const studio = new THREE.Mesh(globe, new THREE.ShaderMaterial({
+    uniforms:u, depthWrite:false, side:THREE.BackSide,
+    vertexShader:`
+      varying vec2 uvCadre;
+      void main(){
+        vec4 clip=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);
+        gl_Position=clip.xyww;
+        uvCadre=clip.xy;
+      }`,
+    fragmentShader:`
+      varying vec2 uvCadre;
+      uniform vec3 fond;
+      void main(){
+        vec2 p=uvCadre*gl_FragCoord.w-vec2(-.12,.24);
+        float l=exp(-dot(p,p)*.93);
+        gl_FragColor=vec4(fond*(.84+.37*l)+vec3(.045,.042,.032)*l,1.);
+        #include <colorspace_fragment>
+      }`
+  }));
+  studio.frustumCulled = false;
+  let demande = false;
+  function charger(){
+    if (demande) return;
+    demande = true;
+    new THREE.TextureLoader().load('img/haras.webp', t=>{
+      t.colorSpace=THREE.SRGBColorSpace;
+      t.wrapS=THREE.RepeatWrapping;
+      u.haras.value=t; u.pret.value=1; maj();
+    },undefined,()=>{ demande=false; });
+  }
+  function teindre(nuit){
+    u.jour.value=nuit?0:1;
+    u.fond.value.copy(col('--studio'));
+    u.a.value.copy(col('--ciel')); u.b.value.copy(col('--horizon'));
+  }
+  return {ciel,studio,charger,teindre};
 }
 
 // ====================================================================== MOTEUR 3D
 // Transformation du cheval en mouvement : cisaillement du membre, puis flexion du genou ou du jarret, puis du boulet
-const DYN = `attribute vec3 rest; uniform float uTime, uIdle, uDyn, uQueue; uniform vec4 uL[4]; uniform vec3 uBob; uniform vec2 uPli, uLat; uniform float uVent;
+const DYN = `attribute vec3 rest; uniform float uTime, uIdle, uDyn, uQueue; uniform vec3 uL[4]; uniform vec3 uBob; uniform vec2 uPli, uLat;
 vec2 r2(vec2 p, vec2 c, float a){ float s=sin(a),k=cos(a); p-=c; return vec2(k*p.x-s*p.y,s*p.x+k*p.y)+c; }
 // ligne du dessus pliée dans le plan horizontal : courbure du tronc puis de l'encolure ; renvoie x, z et le cap
 vec3 courbe(float x){ float k=abs(uPli.x)<1e-3?1e-3:uPli.x, n=abs(uPli.y)<1e-3?1e-3:uPli.y, a=clamp(x,-.62,.62), b=clamp(x-.62,0.,.42), t=k*a, u=t+n*b;
   vec2 c=vec2(sin(t)/k,-(1.-cos(t))/k)+min(x+.62,0.)*vec2(cos(t),-sin(t))+vec2((sin(u)-sin(t))/n,(cos(u)-cos(t))/n)+max(x-1.04,0.)*vec2(cos(u),-sin(u)); return vec3(c,u); }
 void dynP(inout vec3 p){ vec3 r=rest;
-  if(uDyn>.5){ p=r; bool F=r.x>0.; int i=(F?0:2)+(r.z>0.?1:0); vec4 L=uL[i]; vec2 J2=F?vec2(.505,.50):vec2(-.738,.60), J3=F?vec2(.500,.238):vec2(-.726,.240);
-    vec2 J1=F?vec2(.44,1.02):vec2(-.60,1.18); float y0=F?1.02:1.24, m=F?smoothstep(.24,.40,r.x)*(1.-smoothstep(.72,.90,r.x)):1.-smoothstep(-.44,-.20,r.x); m*=step(-.80-.02*0.,r.x)+(r.y<.8?1.:0.); m=min(m,1.); if(uQueue>.5)m=0.;
+  if(uDyn>.5){ p=r; bool F=r.x>0.; int i=(F?0:2)+(r.z>0.?1:0); vec3 L=uL[i]; vec2 J2=F?vec2(.505,.50):vec2(-.738,.60), J3=F?vec2(.500,.238):vec2(-.726,.240);
+    float y0=F?1.02:1.24, m=F?smoothstep(.24,.40,r.x)*(1.-smoothstep(.72,.90,r.x)):1.-smoothstep(-.44,-.20,r.x); m*=step(-.80,r.x)+(r.y<.8?1.:0.); m=min(m,1.); if(uQueue>.5)m=0.;
     float w1=m*(1.-smoothstep(y0-.20,y0+.10,r.y)), w2=m*(1.-smoothstep(J2.y-.05,J2.y+.06,r.y)), w3=m*(1.-smoothstep(J3.y-.025,J3.y+.035,r.y));
-    p.xy=r2(p.xy,J3,L.z*w3); p.xy=r2(p.xy,J2,L.y*w2); if(abs(L.w)>1e-4)p.xy=r2(p.xy,J1,L.w*w1); float av=L.x*max(y0-r.y,0.)*w1; p.x+=av; p.z+=av*(F?uLat.x:uLat.y);
+    p.xy=r2(p.xy,J3,L.z*w3); p.xy=r2(p.xy,J2,L.y*w2); float av=L.x*max(y0-r.y,0.)*w1; p.x+=av; p.z+=av*(F?uLat.x:uLat.y);
     float b=smoothstep(0.,1.05,r.y); p.y+=uBob.x*b; p.xy=mix(p.xy,r2(p.xy,vec2(0.,1.1),uBob.y),b); float h=smoothstep(.55,1.0,r.x)*smoothstep(1.15,1.5,r.y); p.xy=r2(p.xy,vec2(.60,1.45),uBob.z*h);
     if(abs(uPli.x)+abs(uPli.y)>1e-3){ vec3 c=courbe(r.x); float s=sin(c.z),k=cos(c.z); p.xz=c.xy+(p.x-r.x)*vec2(k,-s)+p.z*vec2(s,k); } }
-  if(uVent>0.&&uQueue>.5&&uQueue<1.5){ float k=smoothstep(1.40,.62,r.y); p.x-=k*uVent*.42; p.y+=k*k*uVent*.24; }
-  if(uIdle>.5){ if(uQueue>.5&&uQueue<1.5){ float k=smoothstep(1.38,.55,r.y); p.z+=k*k*(.075*sin(uTime*1.25+r.y*1.6)+.03*sin(uTime*2.3+r.y*3.)); p.x+=k*.018*sin(uTime*.9); }
-    float br=smoothstep(.45,.0,abs(r.x-.02))*smoothstep(.8,1.0,r.y)*(1.-smoothstep(1.35,1.5,r.y)); p.z+=sign(r.z)*br*.0045*sin(uTime*1.5); }
+  if(uIdle>.5){ if(uQueue>.5&&uQueue<1.5){ float k=(1.-smoothstep(.55,1.38,r.y)); p.z+=k*k*(.075*sin(uTime*1.25+r.y*1.6)+.03*sin(uTime*2.3+r.y*3.)); p.x+=k*.018*sin(uTime*.9); }
+    float br=(1.-smoothstep(.0,.45,abs(r.x-.02)))*smoothstep(.8,1.0,r.y)*(1.-smoothstep(1.35,1.5,r.y)); p.z+=sign(r.z)*br*.0045*sin(uTime*1.5); }
 }
-void dynN(inout vec3 n){ if(uDyn>.5){ vec3 r=rest; if(uQueue<.5&&r.y<1.34){ bool F=r.x>0.; int i=(F?0:2)+(r.z>0.?1:0); vec4 L=uL[i]; float a=L.y*(1.-smoothstep(F?.45:.55,F?.56:.66,r.y))+L.z*(1.-smoothstep(.213,.273,r.y))+L.w*(1.-smoothstep(F?.82:1.04,F?1.12:1.34,r.y))*(F?smoothstep(.24,.40,r.x)*(1.-smoothstep(.72,.90,r.x)):1.-smoothstep(-.44,-.20,r.x)); float s=sin(a),k=cos(a); n.xy=vec2(k*n.x-s*n.y,s*n.x+k*n.y); }
+void dynN(inout vec3 n){ if(uDyn>.5){ vec3 r=rest; if(uQueue<.5&&r.y<1.34){ bool F=r.x>0.; int i=(F?0:2)+(r.z>0.?1:0); vec3 L=uL[i]; float a=L.y*(1.-smoothstep(F?.45:.55,F?.56:.66,r.y))+L.z*(1.-smoothstep(.213,.273,r.y)); float s=sin(a),k=cos(a); n.xy=vec2(k*n.x-s*n.y,s*n.x+k*n.y); }
   if(abs(uPli.x)+abs(uPli.y)>1e-3){ float t=courbe(r.x).z,s=sin(t),k=cos(t); n.xz=n.x*vec2(k,-s)+n.z*vec2(s,k); } } }`;
 const HU = [Math.cos(HAng), Math.sin(HAng)], HSc = 1.06;
 const tete2 = (u, v, w) => [HX[0] + HSc * (HU[0] * u - HU[1] * v), HX[1] + HSc * (HU[1] * u + HU[0] * v), w * HSc];
-const FICHIERS = { cheval: 671, selle: 307, filet: 80, licol: 67, protections: 146, pied: 640, outils: 620, squelette: 1004, mors: 663, bride: 141, enren: 317, bandes: 774, cavalier: 271 };
+const FICHIERS = { cheval: 671, selle: 307, filet: 80, licol: 67, protections: 146, pied: 640, outils: 620, squelette: 1004, mors: 663, bride: 141, enren: 317, bandes: 774 };
 
 function creerScene(THREE, OrbitControls, surProgres) {
   window.THREE = THREE;
   const cv = document.createElement('canvas'); cv.className = 'vue3d'; cv.tabIndex = -1;
-  const R3 = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
-  R3.setPixelRatio(Math.min(devicePixelRatio || 1, 2)); R3.shadowMap.enabled = true; R3.shadowMap.type = THREE.PCFSoftShadowMap; R3.shadowMap.autoUpdate = false; R3.toneMapping = THREE.NeutralToneMapping;
-  // sans carte graphique, on part directement en rendu léger, sans animation de repos
-  let cran = 0; { const g = R3.getContext(), x = g.getExtension('WEBGL_debug_renderer_info'); if (/swiftshader|llvmpipe|software|basic render/i.test(String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)))) { cran = 2; R3.setPixelRatio(1); } }
+  let R3 = null, secours = null, cran = 0;
+  try {
+    R3 = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: 'high-performance' });
+  } catch (e) {
+    if (!/webgl/i.test(e.message)) throw e;
+    secours = renduOs(cv, THREE);
+    cran = 2;
+  }
+  if (R3) {
+    R3.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+    R3.shadowMap.enabled = true; R3.shadowMap.type = THREE.PCFSoftShadowMap;
+    R3.shadowMap.autoUpdate = false; R3.toneMapping = THREE.NeutralToneMapping;
+    const g = R3.getContext(), x = g.getExtension('WEBGL_debug_renderer_info');
+    if (/swiftshader|llvmpipe|software|basic render/i.test(String(g.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : g.RENDERER)))) {
+      cran = 2; R3.setPixelRatio(1);
+    }
+  }
   const S = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, .1, 220), ctl = new OrbitControls(cam, cv);
   Object.assign(ctl, { enableDamping: true, dampingFactor: .09, enablePan: false, rotateSpeed: .75, minPolarAngle: .12, maxPolarAngle: Math.PI * .62 });
   const hemi = new THREE.HemisphereLight('#fff', '#b99c74', 1.7), sol = new THREE.DirectionalLight('#fff1d8', 2.7), rim = new THREE.DirectionalLight('#cfe4ff', .8);
-  sol.position.set(2.4, 4.4, -3.6); sol.castShadow = true; sol.shadow.mapSize.set(1024, 1024); Object.assign(sol.shadow.camera, { left: -2.1, right: 2.1, top: 2.5, bottom: -1.8, near: .5, far: 13 }); sol.shadow.bias = -.0006; sol.shadow.normalBias = .014; rim.position.set(-3, 2.4, 3.2); S.add(hemi, sol, rim);
+  sol.position.set(2.4, 4.4, -3.6); sol.castShadow = true; sol.shadow.mapSize.set(cran === 2 ? 512 : 1024, cran === 2 ? 512 : 1024); Object.assign(sol.shadow.camera, { left: -2.1, right: 2.1, top: 2.5, bottom: -1.8, near: .5, far: 13 }); sol.shadow.bias = -.0006; sol.shadow.normalBias = .014; rim.position.set(-3, 2.4, 3.2); rim.intensity=1.28; S.add(hemi, sol, rim);
   // --- reflets pour le métal et le cuir
-  { const es = new THREE.Scene(); es.background = new THREE.Color('#9fb4c4'); const b = (c, i, s, p) => { const m = new THREE.Mesh(new THREE.BoxGeometry(...s), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) })); m.position.set(...p); es.add(m); };
+  if (R3) { const es = new THREE.Scene(); es.background = new THREE.Color('#9fb4c4'); const b = (c, i, s, p) => { const m = new THREE.Mesh(new THREE.BoxGeometry(...s), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i) })); m.position.set(...p); es.add(m); };
     b('#ffffff', 5, [6, .2, 6], [0, 6, 0]); b('#fff0d8', 7, [.2, 3, 4], [5, 2, -3]); b('#d9bf93', .7, [14, .2, 14], [0, -4, 0]); b('#cfe4ff', 3, [4, 3, .2], [-3, 2, 6]); const pg = new THREE.PMREMGenerator(R3); S.environment = pg.fromScene(es, .03).texture; S.environmentIntensity = .32; pg.dispose(); }
   const sonde = document.createElement('i'); sonde.hidden = true; document.body.append(sonde); const css = n => { sonde.style.color = `var(${n})`; return getComputedStyle(sonde).color || '#888'; }, col = n => new THREE.Color(css(n));
-  const uni = { uTime: { value: 0 }, uIdle: { value: 0 }, uDyn: { value: 0 }, uL: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) }, uBob: { value: new THREE.Vector3() }, uPli: { value: new THREE.Vector2() }, uLat: { value: new THREE.Vector2() }, uVent: { value: 0 } };
+  const uni = { uTime: { value: 0 }, uIdle: { value: 0 }, uDyn: { value: 0 }, uL: { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) }, uBob: { value: new THREE.Vector3() }, uPli: { value: new THREE.Vector2() }, uLat: { value: new THREE.Vector2() } };
   const HL = { value: new THREE.Color('#ffd02e') }, HB = { value: new THREE.Color('#e23a30') };
   let sale = true, ombre = true; const maj = () => { sale = true; }, majOmbre = () => { ombre = sale = true; };
 
   // ---------- matériaux
-  const cheveux = m => { m.userData.q = { value: 0 }; return m; };
   function brancher(m, queue) { const f = m.onBeforeCompile; const q = { value: +queue || 0 };
     m.onBeforeCompile = s => { f && f(s); Object.assign(s.uniforms, uni, { uQueue: q }); s.vertexShader = s.vertexShader.replace('attribute vec3 rest;', '').replace('#include <common>', '#include <common>\n' + DYN).replace('#include <begin_vertex>', '#include <begin_vertex>\ndynP(transformed);').replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\ndynN(objectNormal);'); };
     m.customProgramCacheKey = () => 'dyn' + m.type + (m.userData.k || ''); return m; }
   const profondeur = queue => brancher(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), queue);
   function robeMat(crin, queue) { const m = coatMaterial(crin); m.userData.u.uHl = HL; m.userData.u.uHb = HB; m.userData.k = 'robe'; return brancher(m, queue); }
   // cuir, tissu, métal, corne : même système de surbrillance que la robe
-  function mat(c, r = .6, metal = 0, env = 1) { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: metal, envMapIntensity: env, side: THREE.DoubleSide }); m.userData.k = 'mat';
+  function mat(c, r = .6, metal = 0, env = 1, tissu = false) { const m = new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: metal, envMapIntensity: env, side: THREE.DoubleSide }); m.userData.k = 'mat';
     m.onBeforeCompile = s => { s.uniforms.uHl = HL; s.uniforms.uHb = HB; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao, hl, hb; varying float vAo, vHl, vHb;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAo=ao;vHl=hl;vHb=hb;');
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo,vHl,vHb; uniform vec3 uHl,uHb; float gH,gB;').replace('#include <color_fragment>', `#include <color_fragment>
         diffuseColor.rgb*=mix(vec3(.38),vec3(1.),vAo); float fh=fwidth(vHl)*.8+1e-5, fb=fwidth(vHb)*.8+1e-5; gH=smoothstep(-fh,fh,vHl); gB=smoothstep(-fb,fb,vHb); diffuseColor.rgb=mix(diffuseColor.rgb,uHl*(.62+.38*vAo),gH*.92); diffuseColor.rgb=mix(diffuseColor.rgb,uHb*(.62+.38*vAo),gB*.92);`)
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor*=1.-max(gH,gB);'); };
-    m.customProgramCacheKey = () => 'mat'; return m; }
+    if (tissu) {
+      // Matelassage en losanges. Les points suivent la surface au repos.
+      const appliquer=m.onBeforeCompile;
+      m.onBeforeCompile=s=>{
+        appliquer(s);
+        s.vertexShader='varying vec3 vTissu;\n'+s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvTissu=position;');
+        s.fragmentShader='varying vec3 vTissu;\n'+s.fragmentShader.replace('#include <roughnessmap_fragment>', `
+          vec2 uvT=vec2(vTissu.x,vTissu.y-.4*abs(vTissu.z))*16.;
+          vec2 trame=vec2(uvT.x+uvT.y,uvT.x-uvT.y);
+          vec2 d=abs(fract(trame)-.5);
+          float maille=min(d.x,d.y);
+          float largeur=.025+length(fwidth(trame))*.4;
+          float couture=1.-smoothstep(.0,largeur,maille);
+          diffuseColor.rgb*=1.-.24*couture+.08*maille;
+          #include <roughnessmap_fragment>
+        `);
+      };
+      m.userData.k='matelasse';
+    }
+    m.customProgramCacheKey = () => m.userData.k; return m; }
   const CUIR = { tapis: ['#d9a21b', .95], panneau: ['#3a2417', .75], 'faux-quartier': ['#54301b', .6], taquet: ['#4a2a18', .6], sanglons: ['#3b2214', .6], quartier: ['#6b3c20', .5], 'petit-quartier': ['#74431f', .48], siege: ['#7a4722', .45], etriviere: ['#4d2c18', .6], plancher: ['#2a2a2c', .9], sangle: ['#46291a', .7],
-    guetre: ['#1f2a44', .7], 'guetre-sangles': ['#35425f', .8], 'protege-boulet': ['#1f2a44', .7], 'protege-boulet-sangle': ['#35425f', .8], cloche: ['#1c2438', .75], transport: ['#22428f', .85], 'transport-sangles': ['#e9edf6', .8], 'bande-repos': ['#2450c4', .9], 'bande-travail': ['#c3203c', .92], 'b-tetiere': ['#33201a', .5], 'b-frontal': ['#33201a', .5], 'b-muserolle': ['#33201a', .5], 'b-sous-gorge': ['#33201a', .55], 'b-montant-bride': ['#4a2a1c', .5], 'b-montant-filet': ['#7a4a2c', .5], 'b-renes-filet': ['#7a4a2c', .6], 'b-renes-bride': ['#33201a', .5], 'l-longe': ['#d8342c', .9], 'c-veste': ['#d9a21b', .9], 'c-culotte': ['#f1eee6', .92], 'c-bottes': ['#1c1a1c', .38], 'c-peau': ['#e3b08c', .7], 'c-cheveux': ['#4a2d1c', .85], 'c-yeux': ['#24150f', .35], 'c-bombe': ['#1a2650', .55], 'c-gants': ['#f4f4f2', .85], 'c-etriviere': ['#4d2c18', .6],
+    guetre: ['#1f2a44', .7], 'guetre-sangles': ['#35425f', .8], 'protege-boulet': ['#1f2a44', .7], 'protege-boulet-sangle': ['#35425f', .8], cloche: ['#1c2438', .75], transport: ['#22428f', .85], 'transport-sangles': ['#e9edf6', .8], 'bande-repos': ['#2450c4', .9], 'bande-travail': ['#c3203c', .92], 'b-tetiere': ['#33201a', .5], 'b-frontal': ['#33201a', .5], 'b-muserolle': ['#33201a', .5], 'b-sous-gorge': ['#33201a', .55], 'b-montant-bride': ['#4a2a1c', .5], 'b-montant-filet': ['#7a4a2c', .5], 'b-renes-filet': ['#7a4a2c', .6], 'b-renes-bride': ['#33201a', .5], 'l-longe': ['#d8342c', .9],
     paroi: ['#6f5f4e', .5], 'ligne-blanche': ['#f0e4c6', .7], sole: ['#bfae92', .8], fourchette: ['#80705f', .85], barres: ['#9a8870', .7], glomes: ['#5a463a', .8], couronne: ['#9b7558', .8], paturon: ['#5b301b', .8] };
   const METAL = new Set(['couteau', 'etrier', 'boucles', 'mors', 'boucles-filet', 'l-anneaux', 'l-anneau-longe', 'l-mousqueton', 'clous']);
-  const matPour = r => TEINTE_OS[r.nom] ? mat(TEINTE_OS[r.nom], .72) : METAL.has(r.nom) || r.mat === 'metal' ? mat('#d8dce0', .24, 1, 3) : r.nom === 'fer' ? mat('#8d9298', .4, .9, 2.4) : r.nom.startsWith('l-') ? mat('#d8342c', .9) : r.col ? mat(r.col, .7) : CUIR[r.nom] ? mat(...CUIR[r.nom]) : mat('#5a3320', .55);
+  const matPour = r => r.nom === 'tapis' ? mat('#d9a21b', .89, 0, 1, true) : TEINTE_OS[r.nom] ? mat(TEINTE_OS[r.nom], .72) : METAL.has(r.nom) || r.mat === 'metal' ? mat('#d8dce0', .24, 1, 3) : r.nom === 'fer' ? mat('#8d9298', .4, .9, 2.4) : r.nom.startsWith('l-') ? mat('#d8342c', .9) : r.col ? mat(r.col, .7) : CUIR[r.nom] ? mat(...CUIR[r.nom]) : mat('#5a3320', .55);
 
   // ---------- chargement
   const cache = {}, recu = {};
@@ -1044,25 +1205,54 @@ function creerScene(THREE, OrbitControls, surProgres) {
   const tex = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const police = "800 150px 'Sofia Sans Condensed', 'Arial Narrow', sans-serif";
   const panneau = l => tex(192, 192, (g, w, h) => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(6, 6, w - 12, h - 12, 26); g.fill(); g.lineWidth = 8; g.strokeStyle = '#16244d'; g.stroke(); g.fillStyle = '#16244d'; g.font = police; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(l, w / 2, h / 2 + 10); });
-  const ciel = new THREE.Mesh(new THREE.SphereGeometry(110, 32, 20), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, uniforms: { a: { value: col('--ciel') }, b: { value: col('--horizon') } }, vertexShader: 'varying float h; void main(){h=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform vec3 a,b; varying float h; void main(){gl_FragColor=vec4(mix(b,a,smoothstep(-.02,.42,h)),1.);\n#include <colorspace_fragment>\n}' }));
-  const rayures = c => tex(256, 8, (g, w, h) => { for (let i = 0; i < 6; i++) { g.fillStyle = i % 2 ? '#ffffff' : c; g.fillRect(i * w / 6, 0, w / 6 + 1, h); } });
-  function obstacle(x, z, ry, c, hts, larg = 3.2) { const g = new THREE.Group(), b = new THREE.MeshStandardMaterial({ map: rayures(c), roughness: .6 }), w = new THREE.MeshStandardMaterial({ color: '#f6f7f8', roughness: .7 }); for (const s of [-1, 1]) { const p = new THREE.Mesh(new THREE.BoxGeometry(.12, 1.5, .12), w); p.position.set(s * larg / 2, .75, 0); g.add(p); const f = new THREE.Mesh(new THREE.BoxGeometry(.5, .1, .6), w); f.position.set(s * (larg / 2 + .1), .05, 0); g.add(f); const f2 = new THREE.Mesh(new THREE.BoxGeometry(.42, .9, .06), w); f2.position.set(s * (larg / 2 + .28), .55, 0); g.add(f2); } for (const [y, dz] of hts) { const q = new THREE.CylinderGeometry(.05, .05, larg, 12); q.rotateZ(Math.PI / 2); const u = q.attributes.uv; for (let i = 0; i < u.count; i++)u.setXY(i, u.getY(i), u.getX(i)); const p = new THREE.Mesh(q, b); p.position.set(0, y, dz); g.add(p); } g.position.set(x, 0, z); g.rotation.y = ry; return g; }
+  const paysage = decorHaras(THREE, col, maj), ciel = paysage.ciel;
+  // Grain de sable et petites irrégularités, partagés entre les différentes carrières.
+  let grain;
+  function solSable(l, p) {
+    if (!grain) {
+      grain = tex(384,384,(g,w,h)=>{
+        let s=43;
+        const rnd=()=> (s = s * 16807 % 2147483647) / 2147483647;
+        const a=g.createImageData(w,h);
+        for(let i=0;i<a.data.length;i+=4) {
+          const k=233+22*rnd()-32*Math.pow(rnd(),6);
+          a.data[i]=k; a.data[i+1]=k; a.data[i+2]=k; a.data[i+3]=255;
+        }
+        g.putImageData(a,0,0);
+        for(let i=0;i<2000;i++){
+          g.fillStyle=i%2?'#a2815d24':'#ffffff41';g.beginPath();
+          g.ellipse(w*rnd(),h*rnd(),1.1+3*rnd(),.5+rnd(),rnd()*3,0,Math.PI*2);g.fill();
+        }
+      });
+      grain.wrapS=grain.wrapT=THREE.RepeatWrapping;
+    }
+    const geo=new THREE.PlaneGeometry(l,p), uv=geo.attributes.uv;
+    for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*l/2.5,uv.getY(i)*p/2.5);
+    const m=new THREE.Mesh(geo,teinte('--sable',new THREE.MeshStandardMaterial({map:grain,roughness:.96})));
+    m.rotation.x=-Math.PI/2; m.receiveShadow=true; return m;
+  }
   function dehors() { const g = new THREE.Group(); g.add(ciel);
     const herbe = new THREE.Mesh(new THREE.CircleGeometry(108, 64), teinte('--herbe', new THREE.MeshLambertMaterial())); herbe.rotation.x = -Math.PI / 2; herbe.position.y = -.03; g.add(herbe);
-    const sable = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), teinte('--sable', new THREE.MeshStandardMaterial({ roughness: 1 }))); sable.rotation.x = -Math.PI / 2; sable.position.set(0, 0, -4); sable.receiveShadow = true; g.add(sable);
+    const sable=solSable(30,30); sable.position.z=-4; g.add(sable);
     const blanc = teinte('--lice', new THREE.MeshStandardMaterial({ roughness: .7 })), Lx = 15, z0 = -19, z1 = 11, po = []; for (let x = -Lx; x <= Lx + .1; x += 2.5)po.push([x, z0], [x, z1]); for (let z = z0 + 2.4; z < z1; z += 2.4)po.push([-Lx, z], [Lx, z]);
     const pt = new THREE.InstancedMesh(new THREE.BoxGeometry(.13, 1.35, .13), blanc, po.length), m4 = new THREE.Matrix4(); po.forEach((p, i) => { m4.setPosition(p[0], .67, p[1]); pt.setMatrixAt(i, m4); }); g.add(pt);
     for (const y of [.62, 1.18]) for (const [w, d, x, z] of [[Lx * 2, .07, 0, z0], [Lx * 2, .07, 0, z1], [.07, z1 - z0, -Lx, (z0 + z1) / 2], [.07, z1 - z0, Lx, (z0 + z1) / 2]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, .13, d), blanc); b.position.set(x, y, z); g.add(b); }
-    let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, bo = new THREE.SphereGeometry(1, 22, 15), tr = [], tk = []; { const p = bo.attributes.position; for (let i = 0; i < p.count; i++) { const k = 1 + .07 * Math.sin(p.getX(i) * 6 + p.getY(i) * 5) + .06 * Math.sin(p.getZ(i) * 7 + p.getY(i) * 3) + .03 * Math.sin(p.getX(i) * 13 + p.getZ(i) * 11); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); } bo.computeVertexNormals(); }
-    for (let i = 0; i < 40; i++) { const a = i / 40 * Math.PI * 2 + rnd() * .12, r = 34 + rnd() * 16, h = 2.5 + rnd() * 2.2; if (Math.abs(Math.sin(a)) < .12 && rnd() < .6) continue; const x = Math.cos(a) * r, z = Math.sin(a) * r + 2; tk.push([x, z, h]); for (let j = 0; j < 3; j++)tr.push([x + (rnd() - .5) * h * .8, h * (.95 + .35 * j * .8), z + (rnd() - .5) * h * .8, h * (.62 - .12 * j), rnd()]); }
-    const f = new THREE.InstancedMesh(bo, new THREE.MeshLambertMaterial(), tr.length), q = new THREE.Quaternion(), v3 = new THREE.Vector3(), sc = new THREE.Vector3(); f.userData.t = tr; tr.forEach((t, i) => { m4.compose(v3.set(t[0], t[1], t[2]), q, sc.set(t[3], t[3] * .92, t[3])); f.setMatrixAt(i, m4); }); g.add(f); arbres = f;
-    const tc = new THREE.InstancedMesh(new THREE.CylinderGeometry(.13, .2, 1, 8), teinte('--tronc', new THREE.MeshLambertMaterial()), tk.length); tk.forEach((t, i) => { m4.compose(v3.set(t[0], t[2] * .4, t[1]), q, sc.set(1, t[2] * .8, 1)); tc.setMatrixAt(i, m4); }); g.add(tc);
-    [[-60, 70, 34, 13], [10, 88, 46, 17], [66, 62, 32, 12], [-84, -10, 32, 14], [86, -16, 34, 13], [-30, -84, 40, 15], [44, -78, 36, 14]].forEach(([x, z, r, h]) => { const c = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14), teinte('--colline', new THREE.MeshBasicMaterial())); c.scale.set(r, h, r); c.position.set(x, -1.5, z); g.add(c); });
-    const nu = teinte('--nuage', new THREE.MeshBasicMaterial({ transparent: true, opacity: .92 })); [[-34, 34, 70, 1], [24, 40, 76, 1.3], [62, 30, 40, .9], [-66, 38, 20, 1.1], [-20, 36, -80, 1.2], [50, 34, -60, 1]].forEach(([x, y, z, k]) => { for (let j = 0; j < 5; j++) { const c = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), nu); c.scale.set((5 - Math.abs(j - 2) * 1.1) * k, (1.9 - Math.abs(j - 2) * .45) * k, 2.4 * k); c.position.set(x + (j - 2) * 4.2 * k, y + (j % 2) * .6, z); c.lookAt(0, y, 0); g.add(c); } });
-    g.userData.ob = [obstacle(-6.2, 6.4, .25, '#d8342c', [[.45, 0], [.8, 0], [1.15, 0]]), obstacle(7.2, 5.0, -.5, '#2150b8', [[.5, -.5], [.95, -.5], [1.1, .5]])]; g.add(...g.userData.ob);
+    // Ombre de contact sous le ventre et les sabots.
+    const ombre = new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,
+      map:tex(96,96,(ctx,w)=>{
+        const grad=ctx.createRadialGradient(w/2,w/2,0,w/2,w/2,w/2);
+        grad.addColorStop(0,'rgba(49,25,11,.58)'); grad.addColorStop(1,'rgba(49,25,11,0)');
+        ctx.fillStyle=grad;ctx.fillRect(0,0,w,w);
+      })});
+    const ombres=new THREE.Group();
+    for(const [x,z,l,p] of [[-.08,0,2.4,.95],[.58,-.13,.37,.31],[.45,.13,.37,.31],[-.65,-.14,.37,.31],[-.5,.14,.37,.31]]){
+      const o=new THREE.Mesh(new THREE.PlaneGeometry(l,p),ombre);
+      o.rotation.x=-Math.PI/2; o.position.set(x,.004,z); ombres.add(o);
+    }
+    g.add(ombres); g.userData.ombres=ombres;
     S.add(g); return g; }
-  let arbres = null; const deco = {};
-  function studio() { const g = new THREE.Group(), o = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.ShadowMaterial({ opacity: .20 })); o.rotation.x = -Math.PI / 2; o.receiveShadow = true; g.add(o); S.add(g); return g; }
+  const deco = {};
+  function studio() { const g = new THREE.Group(), o = new THREE.Mesh(new THREE.CircleGeometry(12, 48), new THREE.ShadowMaterial({ opacity: .20 })); o.rotation.x = -Math.PI / 2; o.receiveShadow = true; g.add(o, paysage.studio); S.add(g); return g; }
   function chevalet() { const g = new THREE.Group(), b = teinte('--bois', new THREE.MeshStandardMaterial({ roughness: .8 })), c = (r, l, p, rx = 0, rz = 0) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 24), b); m.position.set(...p); m.rotation.set(rx, 0, rz); m.castShadow = m.receiveShadow = true; g.add(m); }; c(.155, .52, [.08, 1.335, 0], 0, Math.PI / 2); for (const x of [-.10, .26]) for (const s of [-1, 1]) c(.022, 1.34, [x, .64, s * .20], s * -.27, 0); c(.016, .40, [.08, .42, .255], 0, Math.PI / 2); c(.016, .40, [.08, .42, -.255], 0, Math.PI / 2); S.add(g); return g; }
   function table() { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(3.86, .06, 3.02), teinte('--feutre', new THREE.MeshStandardMaterial({ roughness: .95 }))), b = new THREE.Mesh(new THREE.BoxGeometry(4.06, .05, 3.22), teinte('--bois', new THREE.MeshStandardMaterial({ roughness: .7 }))); m.position.set(0, -.03, .02); b.position.set(0, -.045, .02); m.receiveShadow = b.receiveShadow = true; g.add(m, b); S.add(g); return g; }
   // ---------- piste pour le travail de côté : pare-bottes à droite, traces des pieds au sol
@@ -1073,23 +1263,23 @@ function creerScene(THREE, OrbitControls, surProgres) {
   // ---------- carrière
   const boards = {}; let ruban = null, ligne = null;
   function carriere() { const g = new THREE.Group(); const h = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), teinte('--herbe', new THREE.MeshLambertMaterial())); h.rotation.x = -Math.PI / 2; h.position.y = -.05; g.add(h);
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(20.6, 40.6), teinte('--sable', new THREE.MeshLambertMaterial())); s.rotation.x = -Math.PI / 2; g.add(s); const b = teinte('--lice', new THREE.MeshStandardMaterial({ roughness: .7 }));
+    const s = solSable(20.6,40.6); g.add(s); const b = teinte('--lice', new THREE.MeshStandardMaterial({ roughness: .7 }));
     for (const [w, d, x, z] of [[20.6, .18, 0, -20.3], [8.6, .18, -6, 20.3], [8.6, .18, 6, 20.3], [.18, 40.6, -10.3, 0], [.18, 40.6, 10.3, 0]]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, .5, d), b); m.position.set(x, .25, z); g.add(m); }
     const mi = new THREE.Mesh(new THREE.PlaneGeometry(.07, 39), teinte('--trait', new THREE.MeshBasicMaterial({ transparent: true, opacity: .35 }))); mi.rotation.x = -Math.PI / 2; mi.position.y = .01; g.add(mi);
     for (const l in LETTRES) { const [x, z] = LETTRES[l], sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: panneau(l), depthTest: false })); sp.scale.setScalar(2.7); sp.position.set(x * 1.21, 1.1, z * 1.09 + (z === 20 ? .4 : 0)); sp.userData = { l, plein: sp.material.map, vide: panneau('?') }; g.add(sp); boards[l] = sp; }
     S.add(g); return g; }
-  function tracer(pts) { if (ruban) { gr.arene.remove(ruban); ruban.geometry.dispose(); ruban = null; } ligne = null; if (!pts) return maj(); // rééchantillonne puis fabrique un ruban plat
+  function tracer(pts) { if (ruban) { gr.arene.remove(ruban); ruban.geometry.dispose(); ruban.material.dispose(); ruban = null; } ligne = null; if (!pts) return maj(); // rééchantillonne puis fabrique un ruban plat
     const L = [0]; for (let i = 1; i < pts.length; i++)L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); const tot = L[L.length - 1], n = Math.ceil(tot / .3), q = []; let j = 1; for (let i = 0; i <= n; i++) { const d = tot * i / n; while (j < L.length - 1 && L[j] < d) j++; const k = (d - L[j - 1]) / (L[j] - L[j - 1] || 1); q.push([pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * k, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * k]); }
     const lis = q.map((p, i) => { let x = 0, z = 0, c = 0; for (let k = -3; k <= 3; k++) { const r = q[Math.min(Math.max(i + k, 0), q.length - 1)]; x += r[0]; z += r[1]; c++; } return [x / c, z / c]; }); lis[0] = q[0]; lis[lis.length - 1] = q[q.length - 1];
     const P = [], I = []; lis.forEach((p, i) => { const a = lis[Math.max(i - 1, 0)], b = lis[Math.min(i + 1, lis.length - 1)], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz) || 1, w = .20; P.push(p[0] - dz / l * w, .03, p[1] + dx / l * w, p[0] + dz / l * w, .03, p[1] - dx / l * w); if (i) { const k = i * 2; I.push(k - 2, k - 1, k, k - 1, k + 1, k); } }); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); ruban = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: col('--rouge'), side: THREE.DoubleSide })); gr.arene.add(ruban); ligne = { p: lis, L: tot, t: 0 }; maj(); }
   // ---------- pastilles des pieds (allures)
-  const past = {}; function pastilles() { const g = new THREE.Group(); for (const [k, x, z] of [['AG', .596, -.133], ['AD', .596, .133], ['PG', -.632, -.138], ['PD', -.632, .138]]) { const m = new THREE.Mesh(new THREE.CircleGeometry(.135, 40), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: .55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, .008, z * 1.8); m.name = k; g.add(m); const r = new THREE.Mesh(new THREE.RingGeometry(.135, .150, 48), new THREE.MeshBasicMaterial({ color: col('--cobalt') })); r.rotation.x = -Math.PI / 2; r.position.copy(m.position); r.position.y = .009; g.add(r); past[k] = m; } S.add(g); return g; }
+  const past = {}, blancSol = new THREE.Color('#fff'); function pastilles() { const g = new THREE.Group(); for (const [k, x, z] of [['AG', .596, -.133], ['AD', .596, .133], ['PG', -.632, -.138], ['PD', -.632, .138]]) { const m = new THREE.Mesh(new THREE.CircleGeometry(.135, 40), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: .55, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(x, .008, z * 2.14); m.name = k; g.add(m); const r = new THREE.Mesh(new THREE.RingGeometry(.135, .150, 48), new THREE.MeshBasicMaterial({ color: col('--cobalt') })); r.rotation.x = -Math.PI / 2; r.position.copy(m.position); r.position.y = .009; g.add(r); past[k] = m; } S.add(g); return g; }
 
   // ---------- vues et caméra
-  const VUES = { cheval: { ensemble: [[.24, 1.09, 0], 2.80, 2.30, 0, 9], dessus: [[-.05, 1.30, 0], 2.2, 1.7, -12, 30], sous: [[.05, .98, 0], 1.9, 1.6, 8, -13], poitrail: [[.70, 1.15, 0], 1.3, 1.7, 62, 4], nuque: [[1.05, 2.02, 0], .95, .9, -14, 34], menton: [[1.34, 1.74, 0], .74, .72, 34, -18], fanon: [[-.1, .34, 0], 1.95, .95, -44, 4], tete: [[1.17, 1.92, 0], 1.06, 1.0, 16, 3], dessous: [[1.10, 1.82, 0], .95, .90, 30, -37], ant: [[.52, .62, 0], .95, 1.28, 12, 3], post: [[-.62, .68, 0], 1.0, 1.42, -10, 3], membres: [[-.06, .42, 0], 1.95, 1.0, 0, 5], interne: [[.42, .52, 0], 1.0, 1.15, 50, 2], avant: [[.62, 1.15, 0], 1.5, 2.2, 40, 5], arriere: [[-.45, 1.0, 0], 1.6, 2.1, -40, 6], hero: [[.30, 1.10, 0], 2.95, 2.62, 20, 4], mobile: [[.24, 1.10, 0], 2.92, 2.40, 16, 4], face: [[1.20, 1.92, 0], .92, .98, 64, 8] },
-    filet: { ensemble: [[1.08, 1.86, 0], 1.18, 1.02, 14, 3] }, licol: { ensemble: [[1.10, 1.78, 0], 1.18, 1.14, 14, 3] }, selle: { ensemble: [[.08, 1.24, 0], 1.12, 1.02, 22, 14], eclate: [[.02, 1.26, -.12], 1.95, 1.50, 40, 15] },
-    pied: { dessous: [[0, 1.25, 0], 1.75, 1.75, 0, 0], cote: [[-.12, .86, 0], 1.75, 1.85, 24, 10], avant: [[-.05, .84, 0], 1.75, 1.85, 58, 10] }, outils: { ensemble: [[0, .1, .02], 2.86, 2.30, 0, 56] }, carriere: { ensemble: [[0, 0, 1.2], 27, 47, 180, 62] }, allures: { ensemble: [[.2, 1.02, 0], 2.7, 2.45, 40, 17] },
-    mors: { ensemble: [[0, 0, .02], 4.3, 3.3, 0, 68] }, squelette: { ensemble: [[.24, 1.09, 0], 2.80, 2.30, 0, 6], tete: [[1.12, 1.90, 0], 1.25, 1.05, 12, 3], avant: [[.60, 1.05, 0], 1.6, 2.1, 38, 4], ant: [[.55, .62, 0], 1.0, 1.35, 14, 3], post: [[-.62, .72, 0], 1.1, 1.55, -12, 3], pied: [[.53, .18, 0], .62, .56, 30, 6], colonne: [[-.05, 1.42, 0], 2.2, 1.5, -14, 16] },
+  const VUES = { cheval: { ensemble: [[.24, 1.145, 0], 2.88, 2.80, 0, 6], dessus: [[-.05, 1.30, 0], 2.2, 1.7, -12, 30], sous: [[.05, .98, 0], 1.9, 1.6, 8, -13], poitrail: [[.70, 1.15, 0], 1.3, 1.7, 62, 4], nuque: [[1.05, 2.02, 0], .95, .9, -14, 34], menton: [[1.34, 1.74, 0], .74, .72, 34, -18], fanon: [[-.1, .34, 0], 1.95, .95, -44, 4], tete: [[1.17, 1.92, 0], 1.06, 1.0, 16, 3], dessous: [[1.10, 1.82, 0], .95, .90, 30, -37], ant: [[.52, .62, 0], .95, 1.28, 12, 3], post: [[-.62, .68, 0], 1.0, 1.42, -10, 3], membres: [[-.06, .42, 0], 1.95, 1.0, 0, 5], interne: [[.42, .52, 0], 1.0, 1.15, 50, 2], avant: [[.62, 1.15, 0], 1.5, 2.2, 40, 5], arriere: [[-.45, 1.0, 0], 1.6, 2.1, -40, 6], hero: [[.30, 1.10, 0], 2.95, 2.62, 20, 4], mobile: [[.24, 1.10, 0], 2.92, 2.40, 16, 4], face: [[1.20, 1.92, 0], .92, .98, 64, 8] },
+    filet: { ensemble: [[1.08, 1.86, 0], 1.18, 1.02, 14, 3] }, licol: { ensemble: [[1.10, 1.78, 0], 1.18, 1.14, 14, 3] }, selle: { ensemble: [[.08, 1.16, 0], 1.22, 1.26, 22, 14], eclate: [[.02, 1.26, -.12], 1.95, 1.50, 40, 15] },
+    pied: { dessous: [[0, 1.25, 0], 1.75, 1.75, 0, 0], cote: [[-.12, .86, 0], 1.75, 1.85, 24, 10], avant: [[-.05, .84, 0], 1.75, 1.85, 58, 10] }, outils: { ensemble: [[0, .1, .02], 2.86, 2.30, 0, 56] }, carriere: { ensemble: [[0, 0, 1.2], 27, 47, 180, 62] }, allures: { ensemble: [[.2, 1.00, 0], 2.7, 2.90, 40, 17] },
+    mors: { ensemble: [[0, 0, .02], 4.3, 3.3, 0, 68] }, squelette: { ensemble: [[.24, 1.09, 0], 2.80, 2.30, 0, 6], tete: [[1.12, 1.90, 0], 1.25, 1.05, 12, 3], avant: [[.60, 1.05, 0], 1.6, 2.1, 38, 4], ant: [[.54, .69, 0], .97, 1.50, -12, 4], post: [[-.58, .77, 0], 1.06, 1.68, 12, 4], pied: [[.49, .172, 0], .50, .46, -17, 5], colonne: [[-.055, 1.38, 0], 1.94, 1.26, -9, 15] },
     bride: { ensemble: [[1.12, 1.78, 0], 1.30, 1.10, 16, 3], mors: [[1.31, 1.60, 0], .52, .46, 24, 0], detail: [[1.372, 1.605, 0], .34, .30, 62, 12], bouche: [[1.25, 1.66, 0], .74, .62, 18, 0] },
     enren: { ensemble: [[.62, 1.40, 0], 2.05, 1.95, 24, 4], tete: [[1.14, 1.88, 0], 1.10, 1.02, 22, 4], surfaix: [[.25, 1.25, 0], 1.7, 1.55, 14, 8] }, protec: { ensemble: [[-.08, .52, 0], 2.05, 1.30, 14, 8] },
     aplombs: { 'ap-ant': [[.50, .60, 0], 1.25, 1.42, 0, 1], 'ap-face': [[.60, .62, 0], 1.10, 1.48, 90, 1], 'ap-post': [[-.66, .66, 0], 1.30, 1.55, 0, 1], 'ap-dos': [[-.70, .68, 0], 1.12, 1.62, -90, 1], ensemble: [[.24, 1.09, 0], 2.80, 2.30, 0, 6] },
@@ -1101,24 +1291,63 @@ function creerScene(THREE, OrbitControls, surProgres) {
     if (!ms || calme.matches) { vol = null; ctl.target.copy(T0); cam.position.copy(p); ctl.update(); return maj(); }
     const s0 = new THREE.Spherical().setFromVector3(cam.position.clone().sub(ctl.target)), s1 = new THREE.Spherical().setFromVector3(p.clone().sub(T0)); let dt = s1.theta - s0.theta; if (dt > Math.PI) dt -= 2 * Math.PI; if (dt < -Math.PI) dt += 2 * Math.PI; vol = { t0: performance.now(), ms, a: ctl.target.clone(), b: T0, s0, r: s1.radius, ph: s1.phi, dt }; maj(); }
   function voir(v, ms = 650) { vue = v; const o = (VUES[scn] || VUES.cheval)[v] || VUES.cheval[v] || (VUES[scn] || VUES.cheval).ensemble; if (scn === 'pied') tournerPied(v === 'dessous' ? 1 : 0, ms); poserCam(o, ms); }
+  // Un geste de rotation ou de zoom reprend immédiatement la main.
+  ctl.addEventListener('start', () => { vol = null; });
   let piedT = 0, piedA = null; const qa = new THREE.Quaternion(), qb = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, Math.PI / 2)).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(97 * rad, 0, 0)));
   function orPied() { const g = gr.pied; g.quaternion.slerpQuaternions(qa, qb, piedT); g.position.set(0, 1.25 * piedT, 0); g.position.y += .09 * (1 - piedT); majOmbre(); }
   function tournerPied(b, ms) { if (!gr.pied) return; if (!ms || calme.matches) { piedT = b; piedA = null; orPied(); } else piedA = { t0: performance.now(), ms, a: piedT, b }; maj(); }
 
   // ---------- mise en place d'une scène
-  const COMP = { cheval: ['cheval'], filet: ['cheval', 'filet'], licol: ['cheval', 'licol'], selle: ['selle'], pied: ['pied'], outils: ['outils'], carriere: ['cheval'], allures: ['cheval'], equiper: ['cheval', 'selle', 'filet', 'licol', 'protections'], mors: ['mors'], squelette: ['cheval', 'squelette'], muscles: ['cheval'], bride: ['cheval', 'bride'], enren: ['cheval', 'selle', 'filet', 'enren'], protec: ['cheval', 'protections', 'bandes'], aplombs: ['cheval'], pistes: ['cheval'], obstacles: ['obstacles'], hero: ['cheval', 'selle', 'filet'], saut: ['cheval', 'selle', 'filet', 'cavalier'] };
-  let saut = null, demande = 0, piste3 = false; async function scene(nom, o = {}) { const besoins = COMP[nom], n0 = ++demande; await Promise.all(besoins.map(besoin)); if (n0 !== demande) return; const change = scn !== nom, scn0 = scn; scn = nom; const dh = ['selle', 'pied', 'outils', 'mors', 'squelette', 'bride'].includes(nom);
-    if (nom === 'saut') { if (!piste3) { saut.monter(); piste3 = true; } } else if (nom === 'carriere') { gr.arene = gr.arene || carriere(); } else if (nom === 'pistes') deco.piste = deco.piste || piste(); else if (dh) { deco.studio = deco.studio || studio(); if (nom === 'selle') deco.chevalet = deco.chevalet || chevalet(); if (nom === 'mors') deco.table = deco.table || table(); } else deco.dehors = deco.dehors || dehors();
+  const COMP = { cheval: ['cheval'], filet: ['cheval', 'filet'], licol: ['cheval', 'licol'], selle: ['selle'], pied: ['pied'], outils: ['outils'], carriere: ['cheval'], allures: ['cheval'], equiper: ['cheval', 'selle', 'filet', 'licol', 'protections'], mors: ['mors'], squelette: ['cheval', 'squelette'], muscles: ['cheval'], bride: ['cheval', 'bride'], enren: ['cheval', 'selle', 'filet', 'enren'], protec: ['cheval', 'protections', 'bandes'], aplombs: ['cheval'], pistes: ['cheval'], obstacles: ['obstacles'], hero: ['cheval', 'selle', 'filet'] };
+  let demande = 0;
+  async function scene(nom, o = {}) { const besoins = COMP[nom], n0 = ++demande; await Promise.all(besoins.map(besoin)); if (n0 !== demande) return; const change = scn !== nom; vol = piedA = null; scn = nom; const dh = ['selle', 'pied', 'outils', 'mors', 'squelette', 'bride'].includes(nom);
+    if (nom === 'carriere') { gr.arene = gr.arene || carriere(); } else if (nom === 'pistes') deco.piste = deco.piste || piste(); else if (dh) { deco.studio = deco.studio || studio(); if (nom === 'selle') deco.chevalet = deco.chevalet || chevalet(); if (nom === 'mors') deco.table = deco.table || table(); } else deco.dehors = deco.dehors || dehors();
     if (nom === 'allures') gr.pastilles = gr.pastilles || pastilles();
     for (const k in gr) gr[k].visible = besoins.includes(k); if (gr.arene) gr.arene.visible = nom === 'carriere'; if (gr.pastilles) gr.pastilles.visible = nom === 'allures';
-    if (deco.studio) deco.studio.visible = dh; if (deco.chevalet) deco.chevalet.visible = nom === 'selle'; if (deco.table) deco.table.visible = nom === 'mors'; if (deco.piste) deco.piste.visible = nom === 'pistes'; if (deco.dehors) { deco.dehors.visible = !dh && nom !== 'carriere' && nom !== 'pistes' && nom !== 'saut'; deco.dehors.userData.ob.forEach(o => o.visible = nom !== 'obstacles'); }
-    const c = gr.cheval; if (c) { c.scale.setScalar(nom === 'carriere' ? 2.3 : 1); c.position.set(0, 0, 0); c.rotation.set(0, 0, 0); } sol.castShadow = nom !== 'carriere'; cadrerOmbre(nom === 'saut' ? 6 : nom === 'obstacles' ? 9 : nom === 'mors' ? 2.6 : 2.1); if (scn0 === 'saut') { saut.nettoyer(); saut.placer(0, 0); cam.fov = 24; cam.updateProjectionMatrix(); ctl.enableRotate = true; } saut.montrer(nom === 'saut'); if (nom === 'saut') saut.lumiere(); for (const k of ['selle', 'filet']) gr[k]?.children.forEach(m => { m.castShadow = nom !== 'saut'; }); // la selle et le filet sont déjà dans l'ombre du cheval if (c) { fantome(nom === 'squelette'); matCorps.forEach(m => m.userData.u.uEcor.value = nom === 'muscles' ? 1 : 0); aplomb(null, true); (M.criniere || []).forEach(m => m.visible = nom !== 'muscles'); } uni.uPli.value.set(0, 0); uni.uLat.value.set(0, 0);
-    allure(null); uni.uVent.value = 0; uni.uIdle.value = (nom === 'hero' || nom === 'saut') && !calme.matches && cran < 2 ? 1 : 0; if (nom === 'carriere') { uni.uDyn.value = 1; tracer(null); c.visible = false; } if (nom === 'selle') eclater(0); if (gr.selle && nom !== 'selle') eclater(0);
+    if (deco.studio) deco.studio.visible = dh; if (deco.chevalet) deco.chevalet.visible = nom === 'selle'; if (deco.table) deco.table.visible = nom === 'mors'; if (deco.piste) deco.piste.visible = nom === 'pistes'; if (deco.dehors) { deco.dehors.visible = !dh && nom !== 'carriere' && nom !== 'pistes'; }
+    if (deco.dehors) deco.dehors.userData.ombres.visible = !['obstacles','allures','aplombs'].includes(nom);
+    if (R3 && !dh && !['carriere','pistes'].includes(nom)) paysage.charger();
+    const c = gr.cheval;
+    if (c) {
+      c.scale.setScalar(nom === 'carriere' ? 2.3 : 1);
+      c.position.set(0, 0, 0);
+      c.rotation.set(0, 0, 0);
+      // Restaurer la pose et la queue avant de choisir la transparence du nouvel atelier.
+      aplomb(null, true);
+      fantome(nom === 'squelette');
+      matCorps.forEach(m => m.userData.u.uEcor.value = nom === 'muscles' ? 1 : 0);
+      (M.criniere || []).forEach(m => m.visible = nom !== 'muscles');
+    }
+    uni.uPli.value.set(0, 0);
+    uni.uLat.value.set(0, 0);
+    sol.castShadow = nom !== 'carriere';
+    cadrerOmbre(nom === 'obstacles' ? 9 : nom === 'mors' ? 2.6 : 2.1);
+    allure(null); uni.uIdle.value = nom === 'hero' && !calme.matches && cran < 2 ? 1 : 0; if (nom === 'carriere') { uni.uDyn.value = 1; tracer(null); c.visible = false; } if (nom === 'selle') eclater(0); if (gr.selle && nom !== 'selle') eclater(0);
     if (nom === 'equiper') for (const k of ['selle', 'filet', 'licol', 'protections']) gr[k].children.forEach(m => m.visible = false); else for (const k of ['selle', 'filet', 'licol', 'protections', 'bride', 'squelette', 'obstacles']) if (gr[k]) gr[k].children.forEach(m => m.visible = true);
-    if (nom === 'saut') gr.selle.children.forEach(m => { if (['etriviere', 'etrier', 'plancher'].includes(m.name)) m.visible = false; }); if (nom === 'pied') ferrer(false); eteindre(); theme(); ctl.maxPolarAngle = nom === 'carriere' ? 1.25 : dh ? Math.PI * .6 : Math.PI * .75; decaler(...(o.dec || [0, 0])); if (nom === 'saut') { ctl.enableRotate = ctl.enableZoom = false; saut.cadrer(); } else if (o.vue !== false) voir(o.vue || (nom === 'pied' ? 'dessous' : 'ensemble'), change ? 0 : 500); majOmbre(); }
+    if (nom === 'pied') ferrer(false); eteindre(); theme(); ctl.maxPolarAngle = nom === 'carriere' ? 1.25 : dh ? Math.PI * .6 : Math.PI * .75; decaler(...(o.dec || [0, 0])); if (o.vue !== false) voir(o.vue || (nom === 'pied' ? 'dessous' : 'ensemble'), change ? 0 : 500); majOmbre(); }
   // ---------- réglages propres aux ateliers des Galops 4 à 7
   let demi = 0; function cadrerOmbre(d) { if (d === demi) return; demi = d; Object.assign(sol.shadow.camera, d > 5 ? { left: -d, right: d, top: d * .9, bottom: -d * .7, far: 40 } : { left: -d, right: d, top: 2.5, bottom: -Math.max(1.8, d * .8), far: 13 }); sol.position.set(2.4, 4.4, -3.6).multiplyScalar(d > 5 ? 3 : 1); sol.shadow.camera.updateProjectionMatrix(); majOmbre(); }
-  let fant = false; function fantome(b) { if (b === fant) return; fant = b; for (const m of [...matCorps, ...matCrins]) { m.transparent = b; m.depthWrite = !b; m.userData.u.uFant.value = b ? 1 : 0; m.needsUpdate = true; } for (const m of [...matSabot, matOeil, ...matFanon]) { m.transparent = b; m.depthWrite = !b; m.opacity = b ? .16 : 1; m.needsUpdate = true; } gr.cheval.children.forEach(m => { m.castShadow = !b && m.userData.ombre !== false; m.renderOrder = b ? 2 : 0; }); }
+  let fant = false;
+  function fantome(b) {
+    if (b === fant) return;
+    fant = b;
+    // Sabots, fanons, châtaignes et yeux suivent aussi la silhouette.
+    for (const me of gr.cheval.children) {
+      const m = me.material;
+      m.transparent = b;
+      m.depthWrite = !b;
+      if (m.userData.u?.uFant) m.userData.u.uFant.value = b ? 1 : 0;
+      else m.opacity = b ? .13 : 1;
+      m.needsUpdate = true;
+      me.castShadow = !b && me.userData.ombre !== false;
+      me.renderOrder = b ? 2 : 0;
+    }
+  }
+  function silhouette(visible) {
+    if (scn !== 'squelette') return;
+    gr.cheval.visible = visible;
+    maj();
+  }
   // montre une seule pièce, avec le matériel qui l'accompagne
   function isoler(p) { if (scn === 'enren') { const a = AVEC[p.id]; gr.enren.children.forEach(m => m.visible = p.m.includes(m.name) || a.includes(m.name)); gr.selle.children.forEach(m => m.visible = a.includes('selle')); gr.filet.children.forEach(m => m.visible = a.includes('filet') || a.includes('filet-court') && m.name !== 'renes'); } if (scn === 'protec') for (const g of [gr.protections, gr.bandes]) g.children.forEach(m => m.visible = p.m.includes(m.name)); majOmbre(); }
   function detailler(b) { gr.cheval.visible = !b; const l = ['b-canon', 'b-branche-sup', 'b-branche-inf', 'b-anneau', 'b-crochet', 'b-gourmette']; gr.bride.children.forEach(m => m.visible = !b || l.includes(m.name)); majOmbre(); }
@@ -1132,10 +1361,13 @@ function creerScene(THREE, OrbitControls, surProgres) {
     if (d.j) { const u = 1 - sm(.105, .235, y); X += d.j * .078 * u; Y -= d.j * .036 * (1 - u) * (1 - sm(.24, .62, y)); }
     if (d.p) { const w = 1 - sm(.225, .52, y) * .72 - sm(.52, .95, y) * .28, a = d.p * rad * w * s, cx = F ? .500 : -.726, cz = s * (F ? .133 : .138), c = Math.cos(a), k = Math.sin(a), dx = x - cx, dz = z - cz; X += dx * c - dz * k - dx; Z += dx * k + dz * c - dz; }
     return [X * m, Y * m, Z * m]; }
-  function aplomb(d, sortie) { if (!gr.cheval || (sortie && !apl)) return; apl = sortie ? null : d || {}; for (const me of gr.cheval.children) { const g = me.geometry, p = g.attributes.position, n = g.attributes.normal; if (me.name === 'queue') { me.material.transparent = !sortie && vue === 'ap-dos'; continue; } if (!g.attributes.rest || ['criniere', 'toupet', 'oeil3d'].includes(me.name)) continue; const r = g.attributes.rest.array; if (!g.userData.p0) { g.userData.p0 = p.array.slice(); g.userData.n0 = n.array.slice(); } if (sortie) { p.array.set(g.userData.p0); n.array.set(g.userData.n0); } else { for (let i = 0; i < p.count; i++) { const x = r[i * 3], y = r[i * 3 + 1], z = r[i * 3 + 2]; if (y > 1.2) continue; const q = deformer(d, x, y, z); p.array[i * 3] = x + q[0]; p.array[i * 3 + 1] = y + q[1]; p.array[i * 3 + 2] = z + q[2]; } g.computeVertexNormals(); const N = n.array, N0 = g.userData.n0; for (let i = 0; i < p.count; i++) if (r[i * 3 + 1] > .95) N.set(N0.subarray(i * 3, i * 3 + 3), i * 3); } p.needsUpdate = n.needsUpdate = true; g.computeBoundingSphere(); }
+  function aplomb(d, sortie) { if (!gr.cheval || (sortie && !apl)) return; apl = sortie ? null : d || {}; for (const me of gr.cheval.children) { const g = me.geometry, p = g.attributes.position, n = g.attributes.normal; if (me.name === 'queue') { me.material.transparent = !sortie && vue === 'ap-dos'; if (sortie) me.material.opacity = 1; continue; } if (!g.attributes.rest || ['criniere', 'toupet', 'oeil3d'].includes(me.name)) continue; const r = g.attributes.rest.array; if (!g.userData.p0) { g.userData.p0 = p.array.slice(); g.userData.n0 = n.array.slice(); } if (sortie) { p.array.set(g.userData.p0); n.array.set(g.userData.n0); } else { for (let i = 0; i < p.count; i++) { const x = r[i * 3], y = r[i * 3 + 1], z = r[i * 3 + 2]; if (y > 1.2) continue; const q = deformer(d, x, y, z); p.array[i * 3] = x + q[0]; p.array[i * 3 + 1] = y + q[1]; p.array[i * 3 + 2] = z + q[2]; } g.computeVertexNormals(); const N = n.array, N0 = g.userData.n0; for (let i = 0; i < p.count; i++) if (r[i * 3 + 1] > .95) N.set(N0.subarray(i * 3, i * 3 + 3), i * 3); } p.needsUpdate = n.needsUpdate = true; g.computeBoundingSphere(); }
     if (sortie) fils.visible = false; majOmbre(); }
   // fils à plomb : la verticale de référence selon la vue
-  function plomb(v) { fils.clear(); fils.visible = true; const L = { 'ap-ant': [[.505, 1.32, -.32]], 'ap-post': [[-.812, 1.27, -.30]], 'ap-face': [[.86, 1.16, -.148], [.86, 1.16, .148]], 'ap-dos': [[-.93, 1.24, -.142], [-.93, 1.24, .142]] }[v] || []; const m = new THREE.MeshBasicMaterial({ color: col('--rouge') }); for (const [x, y, z] of L) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.0034, .0034, y - .03, 6), m); c.position.set(x, (y + .03) / 2, z); const b = new THREE.Mesh(new THREE.ConeGeometry(.013, .045, 12), m); b.rotation.x = Math.PI; b.position.set(x, .026, z); const h = new THREE.Mesh(new THREE.SphereGeometry(.010, 12, 10), m); h.position.set(x, y, z); fils.add(c, b, h); } const q = (M.queue || [])[0]; if (q) { q.material.transparent = v === 'ap-dos'; q.material.opacity = v === 'ap-dos' ? .28 : 1; q.material.needsUpdate = true; } maj(); }
+  function plomb(v) {
+    for (const f of fils.children) f.geometry.dispose();
+    fils.children[0]?.material.dispose();
+    fils.clear(); fils.visible = true; const L = { 'ap-ant': [[.505, 1.32, -.32]], 'ap-post': [[-.812, 1.27, -.30]], 'ap-face': [[.86, 1.16, -.148], [.86, 1.16, .148]], 'ap-dos': [[-.93, 1.24, -.142], [-.93, 1.24, .142]] }[v] || []; const m = new THREE.MeshBasicMaterial({ color: col('--rouge') }); for (const [x, y, z] of L) { const c = new THREE.Mesh(new THREE.CylinderGeometry(.0034, .0034, y - .03, 6), m); c.position.set(x, (y + .03) / 2, z); const b = new THREE.Mesh(new THREE.ConeGeometry(.013, .045, 12), m); b.rotation.x = Math.PI; b.position.set(x, .026, z); const h = new THREE.Mesh(new THREE.SphereGeometry(.010, 12, 10), m); h.position.set(x, y, z); fils.add(c, b, h); } const q = (M.queue || [])[0]; if (q) { q.material.transparent = v === 'ap-dos'; q.material.opacity = v === 'ap-dos' ? .28 : 1; q.material.needsUpdate = true; } maj(); }
   // travail de côté : courbure, orientation et direction ; on calcule la trace de chaque pied
   const COINS = [[.556, -.133], [.556, .133], [-.672, -.138], [-.672, .138]]; let pis = null;
   const ligneDos = (x, k, n) => { k = Math.abs(k) < 1e-3 ? 1e-3 : k; n = Math.abs(n) < 1e-3 ? 1e-3 : n; const a = Math.min(.62, Math.max(-.62, x)), b = Math.min(.42, Math.max(0, x - .62)), t = k * a, u = t + n * b; return [Math.sin(t) / k + Math.min(x + .62, 0) * Math.cos(t) + (Math.sin(u) - Math.sin(t)) / n, -(1 - Math.cos(t)) / k - Math.min(x + .62, 0) * Math.sin(t) + (Math.cos(u) - Math.cos(t)) / n, u]; };
@@ -1150,7 +1382,7 @@ function creerScene(THREE, OrbitControls, surProgres) {
   let ecl = 0; function eclater(t) { ecl = t; if (!gr.selle) return; for (const m of gr.selle.children) { const e = ECLATE[m.name] || [0, 0, 0], g = m.geometry, b = g.attributes.base.array, p = g.attributes.position.array, r = g.attributes.rest.array; for (let i = 0; i < p.length; i += 3) { p[i] = b[i] + e[2] * t; p[i + 1] = b[i + 1] + e[1] * t; p[i + 2] = b[i + 2] + e[0] * t * Math.sign(r[i + 2]) * (Math.abs(r[i + 2]) < .001 ? 0 : 1); } g.attributes.position.needsUpdate = true; g.computeBoundingSphere(); } majOmbre(); }
   function robe(id, face, sock) { const r = ROBES.find(x => x.id === id) || ROBES[0]; for (const m of matCorps) { const u = m.userData.u; u.uBody.value.set(r.b); u.uPts.value.set(r.p); u.uAlt.value.set(r.a || '#fff'); u.uMode.value = r.mode || 0; u.uPtsK.value = r.k ?? 1; u.uRaie.value = r.raie ? .85 : 0; u.uFace.value.set(...(r.rose ? [0, 0, 0, .06] : face || [0, 0, 0, 0])); u.uSock.value.set(...(sock || [0, 0, 0, 0])); }
     matCrins.forEach(m => { const u = m.userData.u; u.uBody.value.set(r.c); u.uAlt.value.set(r.a || '#fff'); u.uMode.value = r.mode === 3 ? 0 : r.mode === 1 ? 2 : 0; }); matSabot.forEach((m, i) => m.color.set((sock || [])[i] > 0 || r.k === 0 ? '#b59f84' : '#4b4037')); matFanon.forEach((m, i) => m.color.set((sock || [0, 0, 0, 0])[[0, 2, 1, 3][i]] > .2 ? '#e9e6e0' : r.p)); if (matOeil) matOeil.color.set(r.oeil || '#160c08'); maj(); }
-  function tapis(c) { for (const n of ['tapis', 'c-veste']) (M[n] || []).forEach(m => m.material.color.set(c)); maj(); }
+  function tapis(c) { (M.tapis || []).forEach(m => m.material.color.set(c)); maj(); }
 
   // ---------- surbrillance
   function remplir(nom, k, v) { for (const m of M[nom] || []) { const a = m.geometry.attributes[k]; if (!a) continue; if (typeof v === 'function') { const r = m.geometry.attributes.rest.array; for (let i = 0; i < a.count; i++)a.array[i] = v({ x: r[i * 3], y: r[i * 3 + 1], z: r[i * 3 + 2] }); } else a.array.fill(v); a.needsUpdate = true; } }
@@ -1165,66 +1397,361 @@ function creerScene(THREE, OrbitControls, surProgres) {
   const visibles = g => g ? g.children.filter(m => m.visible && m.isMesh) : [];
   function reposDe(h) { const g = h.object.geometry, r = g.attributes.rest, p = g.attributes.position, f = h.face, l = h.object.worldToLocal(h.point.clone()), A = new THREE.Vector3().fromBufferAttribute(p, f.a), B = new THREE.Vector3().fromBufferAttribute(p, f.b), C = new THREE.Vector3().fromBufferAttribute(p, f.c), bc = new THREE.Vector3(); THREE.Triangle.getBarycoord(l, A, B, C, bc); const o = new THREE.Vector3(); [[f.a, bc.x], [f.b, bc.y], [f.c, bc.z]].forEach(([i, w]) => o.addScaledVector(new THREE.Vector3().fromBufferAttribute(r, i), w)); return o; }
   // pièce fine manquée de peu : le sommet le plus proche à l'écran
-  function voisin(g, cx, cy, px) { const b = cv.getBoundingClientRect(), X = cx - b.left, Y = cy - b.top; let bd = px, r = null; for (const m of visibles(g)) { const P = m.geometry.attributes.position, R = m.geometry.attributes.rest; for (let i = 0; i < P.count; i += 3) { tmp.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); const w = tmp.clone(); tmp.project(cam); if (tmp.z > 1) continue; const d = Math.hypot((tmp.x + 1) / 2 * b.width - X, (1 - tmp.y) / 2 * b.height - Y); if (d < bd) { bd = d; r = { piece: m.name, repos: new THREE.Vector3().fromBufferAttribute(R, i), point: w }; } } } return r; }
+  function voisin(g, cx, cy, px) { const b = cv.getBoundingClientRect(), X = cx - b.left, Y = cy - b.top; let bd = px, r = null; for (const m of visibles(g)) { const P = m.geometry.attributes.position, R = m.geometry.attributes.rest; for (let i = 0; i < P.count; i += 3) { tmp.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); tmp.project(cam); if (Math.abs(tmp.z) > 1) continue; const d = Math.hypot((tmp.x + 1) / 2 * b.width - X, (1 - tmp.y) / 2 * b.height - Y); if (d < bd) { bd = d; r = { piece: m.name, repos: new THREE.Vector3().fromBufferAttribute(R, i), point: new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld) }; } } } return r; }
   // renvoie { zone, repos } sur le cheval, ou { piece, repos } sur le matériel
-  function toucher(cx, cy, pieces) { rayon(cx, cy); if (scn === 'carriere') { const h = rc.intersectObjects(Object.values(boards), false)[0]; return h ? { lettre: h.object.userData.l } : null; } if (scn === 'allures') { const h = rc.intersectObjects(Object.values(past), false)[0]; if (h) return { pied: h.object.name }; }
+  function toucher(cx, cy, exact = false) { rayon(cx, cy); if (scn === 'carriere') { const h = rc.intersectObjects(Object.values(boards), false)[0]; return h ? { lettre: h.object.userData.l } : null; } if (scn === 'allures') {
+      // La légende et la pastille correspondent au même pied. Sur téléphone,
+      // garder une marge sous le doigt, sans attribuer un pied au hasard.
+      for (const p of pins) if (p.pied && !p.el.hidden && p.el.firstElementChild) {
+        const r = p.el.firstElementChild.getBoundingClientRect();
+        if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) return { pied: p.pied };
+      }
+      const h = rc.intersectObjects(Object.values(past), false)[0];
+      if (h) return { pied: h.object.name };
+      if (exact) return null;
+      const r = cv.getBoundingClientRect();
+      let d = 20, pied = null;
+      for (const p of pins) if (p.pied && !p.el.hidden) {
+        const dp = Math.hypot(cx - r.left - p.x, cy - r.top - p.y);
+        if (dp < d) { d = dp; pied = p.pied; }
+      }
+      return pied ? { pied } : null;
+    }
     const g = ['selle', 'pied', 'outils', 'filet', 'licol', 'mors', 'squelette', 'bride', 'obstacles'].includes(scn) ? gr[scn] : null;
-    if (g) { const hs = rc.intersectObjects(visibles(g), false); if (hs.length) return { piece: hs[0].object.name, repos: reposDe(hs[0]), point: hs[0].point }; if (scn === 'mors' || scn === 'squelette' || scn === 'bride') { const p = voisin(g, cx, cy, scn === 'mors' ? 26 : 15); if (p) return p; if (scn === 'bride' && gr.cheval.visible) { const h = rc.intersectObjects(visibles(gr.cheval), false)[0]; return h ? { hors: true, point: h.point } : null; } return null; } if (scn === 'filet' || scn === 'licol') { const h = rc.intersectObjects(visibles(gr.cheval), false)[0]; if (!h) return null; const l = h.point; let bd = .03, bn = null; for (const m of g.children) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) { const d = Math.hypot(p.getX(i) - l.x, p.getY(i) - l.y, p.getZ(i) - l.z); if (d < bd) { bd = d; bn = m.name; } } } return bn ? { piece: bn, repos: l, point: l } : { hors: true, point: l }; } return null; }
+    if (g) { const hs = rc.intersectObjects(visibles(g), false); if (hs.length) return { piece: hs[0].object.name, repos: reposDe(hs[0]), point: hs[0].point }; if (exact) return null; if (scn === 'mors' || scn === 'squelette' || scn === 'bride') { const p = voisin(g, cx, cy, scn === 'mors' ? 26 : scn === 'squelette' ? 10 : 15); if (p) return p; if (scn === 'bride' && gr.cheval.visible) { const h = rc.intersectObjects(visibles(gr.cheval), false)[0]; return h ? { hors: true, point: h.point } : null; } return null; } if (scn === 'filet' || scn === 'licol') { const h = rc.intersectObjects(visibles(gr.cheval), false)[0]; if (!h) return null; const l = h.point; let bd = .03, bn = null; for (const m of g.children) { const p = m.geometry.attributes.position; for (let i = 0; i < p.count; i += 2) { const d = Math.hypot(p.getX(i) - l.x, p.getY(i) - l.y, p.getZ(i) - l.z); if (d < bd) { bd = d; bn = m.name; } } } return bn ? { piece: bn, repos: l, point: l } : { hors: true, point: l }; } return null; }
     const h = rc.intersectObjects(visibles(gr.cheval), false)[0]; if (!h) return null; const n = h.object.name; if (n === 'corps') { const r = reposDe(h), [z, d] = zoneDe(r.x, r.y, r.z); return { zone: z, d, repos: r, point: h.point }; } return { zone: n === 'oeil3d' ? 'oeil' : n, repos: reposDe(h), point: h.point }; }
 
   // ---------- ancres et étiquettes
   const anc = {}; const tmp = new THREE.Vector3(), tn = new THREE.Vector3();
-  function ancres(p) { const AF = { tapis: q => -.15 - q.x, sangle: q => 1.06 - q.y, 'l-longe': q => 1.35 - q.y, 'b-renes-filet': q => Math.min(q.x - 1.12, 1.30 - q.x), 'b-renes-bride': q => Math.min(q.x - 1.12, 1.30 - q.x), 'b-montant-bride': q => q.x - 1.17, 'b-montant-filet': q => q.x - 1.12, 'e-martingale-anneaux': q => .01 - Math.abs(q.z), 'e-gogue': q => 1.40 - q.y, 'e-chambon': q => 1.80 - q.y }, dehors = ['pince', 'mamelles', 'paroi', 'pied-couronne'].includes(p.id); const cle = scn + ':' + (p.id || p) + ':' + (scn === 'selle' ? ecl : 0); if (anc[cle]) return anc[cle]; const out = [];
+  function ancres(p) { const AF = { sternum: q => .006 - Math.abs(q.x - .19), lombaires: q => .006 - Math.abs(q.x + .227), tapis: q => -.15 - q.x, sangle: q => 1.06 - q.y, 'l-longe': q => 1.35 - q.y, 'b-renes-filet': q => Math.min(q.x - 1.12, 1.30 - q.x), 'b-renes-bride': q => Math.min(q.x - 1.12, 1.30 - q.x), 'b-montant-bride': q => q.x - 1.17, 'b-montant-filet': q => q.x - 1.17, 'b-filet': q => q.x - 1.367, 'e-martingale-anneaux': q => .01 - Math.abs(q.z), 'e-gogue': q => 1.40 - q.y, 'e-chambon': q => 1.80 - q.y }, dehors = ['pince', 'mamelles', 'paroi', 'pied-couronne'].includes(p.id); const cle = scn + ':' + (p.id || p) + ':' + (scn === 'selle' ? ecl : 0); if (anc[cle]) return anc[cle]; const out = [];
     const deMesh = (m, f) => { const P = m.geometry.attributes.position, N = m.geometry.attributes.normal, r = m.geometry.attributes.rest; for (const s of [-1, 1]) { let c = [0, 0, 0], n = 0; for (let i = 0; i < P.count; i++) { if (r.getZ(i) * s < -.0005) continue; if (f && f({ x: r.getX(i), y: r.getY(i), z: r.getZ(i) }) < 0) continue; c[0] += P.getX(i); c[1] += P.getY(i); c[2] += P.getZ(i); n++; } if (!n) continue; c = c.map(v => v / n); let b = -1, bd = 1e9; for (let i = 0; i < P.count; i++) { if (r.getZ(i) * s < -.0005) continue; if (f && f({ x: r.getX(i), y: r.getY(i), z: r.getZ(i) }) < 0) continue; const nz = N.getZ(i) * s * (p.id === 'chataigne' ? -2 : 1), d = Math.hypot(P.getX(i) - c[0], P.getY(i) - c[1], (P.getZ(i) - c[2]) * .4) - (scn === 'pied' || scn === 'outils' ? 0 : nz * .03) - (scn !== 'pied' ? 0 : dehors ? (N.getX(i) * (P.getX(i) - .004) + N.getZ(i) * P.getZ(i)) / (Math.hypot(P.getX(i) - .004, P.getZ(i)) + 1e-4) * .05 : -N.getY(i) * .04) - (scn === 'outils' ? N.getY(i) * .03 : scn === 'obstacles' ? N.getY(i) * .8 : 0); if (d < bd) { bd = d; b = i; } } out.push({ m, p: new THREE.Vector3().fromBufferAttribute(P, b), n: new THREE.Vector3().fromBufferAttribute(N, b) }); } };
     // plusieurs ancres par zone, orientées dans des directions différentes : on garde ensuite celle qui fait face
     const zone = sem => { const P = corps.geometry.attributes.position, N = corps.geometry.attributes.normal, R = corps.geometry.attributes.rest, h = P.count / 2, ds = new Float32Array(h); for (let i = 0; i < h; i++) ds[i] = dSem(sem, R.getX(i), R.getY(i), R.getZ(i)); for (const [a, c, e] of [[0, 0, 1], [.6, 0, .8], [-.6, 0, .8], [0, .7, .7], [0, -.7, .7], [.95, 0, .3], [-.95, 0, .3], [0, 1, 0], [0, -1, 0]]) { let b = 0, bd = 1e9; for (let i = 0; i < h; i++) { if (ds[i] > 1.1) continue; const d = ds[i] - .75 * (N.getX(i) * a + N.getY(i) * c + N.getZ(i) * e); if (d < bd) { bd = d; b = i; } } for (const i of [b, b + h]) out.push({ m: corps, d: ds[b], p: new THREE.Vector3().fromBufferAttribute(P, i), n: new THREE.Vector3().fromBufferAttribute(N, i) }); } };
-    if (p.z) { const z = p.z[0]; if (Zn[z] && p.id !== 'tete') { zone(p.id === 'front' ? [['h', .158, .060, 0, .045, .045, .05]] : Zn[z]); if (['canon', 'boulet', 'paturon', 'couronne', 'tendon', 'fanon'].includes(p.id)) zone(Zn[p.z[1]]); } else if (p.id === 'tete') { return ancres({ id: 'tete*', z: ['joue'] }); } else for (const m of M[z] || []) deMesh(m); } else for (const m of (M[p.m[0]] || [])) deMesh(m, p.f || AF[p.id]);
+    if (p.z) { const z = p.z[0]; if (Zn[z] && p.id !== 'tete') { zone(p.id === 'gorge' ? [[1.0,1.79,.059,.022,.030,.024]] : p.id === 'mu-flechisseurs' ? [[.448,.795,.195,.026,.13,.06]] : p.id === 'front' ? [['h', .158, .060, 0, .045, .045, .05]] : Zn[z]); if (['canon', 'boulet', 'paturon', 'couronne', 'tendon', 'fanon'].includes(p.id)) zone(Zn[p.z[1]]); } else if (p.id === 'tete') { return ancres({ id: 'tete*', z: ['joue'] }); } else for (const m of M[z] || []) deMesh(m); } else for (const m of (M[p.m[0]] || [])) deMesh(m, p.id === 'quartiers' ? q => Math.min(p.f(q), .006 - q.y, .01 - Math.abs(q.x)) : p.f || AF[p.id]);
     return anc[cle] = out; }
   // meilleure ancre visible : position écran + orientation
-  function ecran(p) { let best = null; for (const a of ancres(p)) { tmp.copy(a.p).applyMatrix4(a.m.matrixWorld); tn.copy(a.n).transformDirection(a.m.matrixWorld); const f = tn.dot(rcv.copy(cam.position).sub(tmp).normalize()), q = f - .45 * (a.d || 0) + (a === p._a ? .08 : 0); if (!best || q > best.q) best = { q, f, a, x: tmp.x, y: tmp.y, z: tmp.z }; } if (!best) return null; p._a = best.a; tmp.set(best.x, best.y, best.z).project(cam); return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, f: best.f, w: [best.x, best.y, best.z] }; }
+  function ecran(p, impact) {
+    let best = null;
+    for (const a of ancres(p)) {
+      tmp.copy(a.p).applyMatrix4(a.m.matrixWorld);
+      tn.copy(a.n).transformDirection(a.m.matrixWorld);
+      const f = tn.dot(rcv.copy(cam.position).sub(tmp).normalize());
+      let q = f - .45 * (a.d || 0) + (a === p._a ? .08 : 0);
+      if (scn === 'squelette') {
+        // Les phalanges portent le même nom aux quatre pieds. Privilégier
+        // le membre touché, mais jamais un pied en dehors de la vue.
+        if (impact) q -= Math.min(1.6, tmp.distanceTo(impact) * 2);
+        rcv.copy(tmp).project(cam);
+        if (Math.abs(rcv.x) > .99 || Math.abs(rcv.y) > .99 || Math.abs(rcv.z) > 1) q -= 6;
+      }
+      if (!best || q > best.q) best = { q, f, a, x: tmp.x, y: tmp.y, z: tmp.z };
+    }
+    if (!best) return null;
+    p._a = best.a;
+    tmp.set(best.x, best.y, best.z).project(cam);
+    return { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, f: best.f, w: [best.x, best.y, best.z] };
+  }
   const rcv = new THREE.Vector3(), couche = document.createElement('div'); couche.className = 'pins'; let pins = [];
   function epingler(l) { couche.replaceChildren(...l.map(p => p.el)); pins = l; maj(); }
-  function placerPins() { for (const p of pins) { let e; if (p.lettre) { tmp.copy(boards[p.lettre].position).project(cam); e = { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, f: 1 }; } else if (p.pied) { tmp.copy(past[p.pied].position).project(cam); e = { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, f: 1 }; } else e = ecran(p.part); if (!e) continue; p.x = e.x; p.y = e.y; p.f = e.f; p.el.style.transform = `translate(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px)`; p.el.classList.toggle('dos', e.f < .02 && !p.libre); } }
+  function placerPins() { for (const p of pins) { let e; if (p.lettre) { tmp.copy(boards[p.lettre].position).project(cam); e = { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, f: 1 }; } else if (p.pied) { tmp.copy(past[p.pied].position).project(cam); e = { x: (tmp.x + 1) / 2 * W, y: (1 - tmp.y) / 2 * H, f: 1 }; } else e = ecran(p.part, p.impact);
+      if (!e) { p.el.hidden = true; continue; }
+      p.el.hidden = false;
+      if (p.el.classList.contains('nom')) {
+        const half = p.el.firstElementChild.offsetWidth / 2 + 5;
+        const x = Math.max(half, Math.min(W - half, e.x));
+        p.el.style.setProperty('--decalage', (x - e.x).toFixed(1) + 'px');
+        p.el.classList.toggle('dessous', e.y < 68);
+        p.el.hidden = e.x < 0 || e.y < 0 || e.x > W || e.y > H;
+      }
+      p.x = e.x; p.y = e.y; p.f = e.f; p.el.style.transform = `translate(${e.x.toFixed(1)}px,${e.y.toFixed(1)}px)`; p.el.classList.toggle('dos', e.f < .02 && !p.libre); } }
 
   // ---------- allures
   let al = null; const battre = []; const lisse = x => x * x * (3 - 2 * x);
-  function allure(a, v = 1) { al = a ? { a, v, t: 0, c: 0 } : null; uni.uDyn.value = a || scn === 'carriere' ? 1 : 0; if (!a) { uni.uL.value.forEach(l => l.set(0, 0, 0, 0)); uni.uBob.value.set(0, 0, 0); } majOmbre(); }
   const ORD = ['AG', 'AD', 'PG', 'PD'];
-  function pasAllure(dt) { const { a, v } = al, n = a.temps.length, sus = a.id.startsWith('galop') ? .66 : 1; al.t += dt * v; al.dt = dt * v; const c0 = al.c, c = al.c = (al.t / a.cyc) % 1; const ph = {}; a.temps.forEach((g, i) => g.forEach(p => ph[p] = i / n * sus));
-    ORD.forEach((p, i) => { const s = (c - ph[p] + 1) % 1, L = uni.uL.value[i], F = i < 2, am = a.amp * (F ? 1 : .92); if (s < a.duty) { const u = s / a.duty; L.set(am * (1 - 2 * u), 0, 0, 0); } else { const u = (s - a.duty) / (1 - a.duty), f = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.12)), 1.3), K = a.id === 'pas' ? .72 : a.id === 'reculer' ? .5 : a.id === 'amble' ? .80 : .98; L.set(-am * Math.cos(Math.PI * lisse(u)), F ? -K * f : K * .62 * f, -.75 * f, 0); }
-      if (past[p]) { const on = s < a.duty; past[p].material.color.set(on ? css('--jaune') : '#fff'); past[p].material.opacity = on ? 1 - .45 * s / a.duty : .35; } });
-    a.temps.forEach((g, i) => { const q = i / n * sus; if ((c0 <= q && c > q) || (c < c0 && (q > c0 || q <= c))) battre.forEach(f => f(i, g)); });
+  function allure(a, v = 1) {
+    uni.uDyn.value = a || scn === 'carriere' ? 1 : 0;
+    if (!a) {
+      al = null;
+      uni.uL.value.forEach(l => l.set(0, 0, 0));
+      uni.uBob.value.set(0, 0, 0);
+      majOmbre();
+      return;
+    }
+    // Une seule horloge pour la lecture, les contacts au sol et le pas à pas.
+    // Au galop, la dernière partie du cycle est réservée à la suspension.
+    const intervalle = (a.id.startsWith('galop') ? .66 : 1) / a.temps.length;
+    const phases = {};
+    a.temps.forEach((g, i) => g.forEach(p => phases[p] = i * intervalle));
+    al = { a, v, t: 0, dt: 0, c: 0, pause: false, temps: 0, intervalle, phases };
+    placerAllure(0, 0, true);
+    majOmbre();
+  }
+  function vitesseAllure(v) {
+    if (al && Number.isFinite(v) && v > 0) al.v = v;
+  }
+  function pauseAllure(pause = true) {
+    if (al) al.pause = !!pause;
+  }
+  function tempsAllure(i) {
+    if (!al || !Number.isInteger(i)) return;
+    const n = al.a.temps.length, temps = ((i % n) + n) % n;
+    al.pause = true;
+    al.dt = 0;
+    const c = temps * al.intervalle;
+    al.t = c * al.a.cyc;
+    placerAllure(c, temps, true);
+    majOmbre();
+  }
+  function pasAllure(dt) {
+    al.dt = dt * al.v;
+    al.t += al.dt;
+    const c = (al.t / al.a.cyc) % 1;
+    const temps = Math.min(al.a.temps.length - 1, Math.floor(c / al.intervalle));
+    placerAllure(c, temps, temps !== al.temps);
+  }
+  function placerAllure(c, temps, annoncer) {
+    const { a, phases } = al;
+    al.c = c;
+    al.temps = temps;
+    const groupe = a.temps[temps];
+    ORD.forEach((p, i) => {
+      const s = (c - phases[p] + 1) % 1, L = uni.uL.value[i], F = i < 2;
+      const am = a.amp * (F ? 1 : .92);
+      if (s < a.duty) {
+        L.set(am * (1 - 2 * s / a.duty), 0, 0);
+      } else {
+        const u = (s - a.duty) / (1 - a.duty);
+        const f = Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.12)), 1.3);
+        const K = a.id === 'pas' ? .72 : a.id === 'reculer' ? .5 : a.id === 'amble' ? .80 : .98;
+        L.set(-am * Math.cos(Math.PI * lisse(u)), F ? -K * f : K * .62 * f, -.75 * f);
+      }
+      if (scn === 'allures' && past[p]) {
+        const on = s < a.duty, m = past[p].material;
+        m.color.copy(on ? HL.value : blancSol);
+        m.opacity = on ? 1 - .45 * s / a.duty : .35;
+      }
+    });
+    if (annoncer && scn === 'allures') {
+      for (const p of pins) if (p.pied) p.el.classList.toggle('juste', groupe.includes(p.pied));
+      battre.forEach(f => f(temps, groupe));
+    }
     const B = uni.uBob.value, w = 2 * Math.PI; if (a.id === 'pas') B.set(-.008 + .006 * Math.cos(w * 2 * c), 0, .05 * Math.sin(w * 2 * c + .6)); else if (a.id === 'amble') B.set(.012 * Math.cos(w * 2 * (c - .47)), 0, .02 * Math.sin(w * 2 * c)); else if (a.id === 'trot') B.set(.026 * Math.cos(w * 2 * (c - .47)), 0, .012 * Math.sin(w * 2 * c)); else if (a.id === 'reculer') B.set(0, 0, -.03); else B.set(.035 * Math.cos(w * (c - .88)), .055 * Math.sin(w * (c - .10)), -.07 * Math.sin(w * (c - .02))); ombre = true; }
   function marcher(dt) { const l = ligne; if (!l || !l.on) return; l.t += dt * 6.2; const d = Math.min(l.t, l.L), i = Math.min(Math.floor(d / l.L * (l.p.length - 1)), l.p.length - 2), k = d / l.L * (l.p.length - 1) - i, a = l.p[i], b = l.p[i + 1], g = gr.cheval; g.visible = true; g.position.set(a[0] + (b[0] - a[0]) * k, 0, a[1] + (b[1] - a[1]) * k); const q = l.p[Math.min(i + 3, l.p.length - 1)], dx = q[0] - g.position.x, dz = q[1] - g.position.z; if (Math.hypot(dx, dz) > .05) g.rotation.y = Math.atan2(-dz, dx); ruban.geometry.setDrawRange(0, Math.max(0, i) * 6); if (l.t >= l.L) { if (l.t > l.L + 7) { if (l.boucle) l.t = 0; else { l.on = false; allure(null); uni.uDyn.value = 1; ruban.geometry.setDrawRange(0, Infinity); } } } }
   function figure(f, boucle = true) { tracer(f ? f.pts : null); gr.cheval.visible = !!f; if (f) { ligne.on = !calme.matches; ligne.boucle = boucle; if (calme.matches) { gr.cheval.visible = false; } else allure(ALLURES[1], .8); } }
   function lettres(m) { for (const l in boards) { const b = boards[l]; b.material.map = m && m[l] === false ? b.userData.vide : b.userData.plein; b.material.color.set(m && typeof m[l] === 'string' ? m[l] : '#fff'); b.material.needsUpdate = true; } maj(); }
 
   // ---------- thème, taille, boucle
-  function theme() { const n = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark'; for (const [c, m] of teintes) m.color.copy(col(c)); ciel.material.uniforms.a.value.copy(col('--ciel')); ciel.material.uniforms.b.value.copy(col('--horizon')); S.background = col('--studio'); hemi.intensity = n ? 1.05 : 1.7; hemi.color.set(n ? '#a9bfe8' : '#f4f9ff'); if (scn === 'saut' && !n) hemi.intensity *= .74; sol.intensity = n ? 1.9 : 2.7; sol.color.set(n ? '#cfdcff' : '#fff1d8'); S.environmentIntensity = n ? .22 : .32;
-    if (arbres) { const a = col('--arbre1'), b = col('--arbre2'), c = new THREE.Color(); arbres.userData.t.forEach((t, i) => arbres.setColorAt(i, c.lerpColors(a, b, t[4]))); arbres.instanceColor.needsUpdate = true; } saut?.teindre(); majOmbre(); }
+  function theme() { const n = matchMedia('(prefers-color-scheme: dark)').matches && document.documentElement.dataset.theme !== 'light' || document.documentElement.dataset.theme === 'dark'; for (const [c, m] of teintes) m.color.copy(col(c)); paysage.teindre(n); S.background = col('--studio'); hemi.intensity = n ? 1.16 : 1.53; hemi.color.set(n ? '#a9bfe8' : '#f4f9ff'); sol.intensity = n ? 2.1 : 2.58; sol.color.set(n ? '#cfdcff' : '#ffebcf'); S.environmentIntensity = n ? .22 : .32;
+    majOmbre(); }
   function decaler(x, y) { dec = [x, y]; if (x || y) cam.setViewOffset(W, H, -x * W, y * H, W, H); else cam.clearViewOffset(); maj(); }
-  function taille() { if (!elt) return; const r = elt.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; const W0 = W, H0 = H; W = Math.round(r.width); H = Math.round(r.height); R3.setSize(W, H, false); cam.aspect = W / H; decaler(...dec); cam.updateProjectionMatrix(); if (scn === 'saut') saut.cadrer(); else if (scn && Math.abs(W0 / H0 - W / H) > .02) voir(vue, 0); maj(); }
+  function taille() { if (!elt) return; const r = elt.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return; const W0 = W, H0 = H; W = Math.round(r.width); H = Math.round(r.height); (R3 || secours).setSize(W, H, false); cam.aspect = W / H; decaler(...dec); cam.updateProjectionMatrix();
+    if (scn && Math.abs(W0 / H0 - W / H) > .02) voir(vue, 0); maj(); }
   const obsTaille = new ResizeObserver(taille); new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme); ctl.addEventListener('change', maj);
-  function monter(el, o = {}) { if (elt !== el) { if (elt) { obsTaille.unobserve(elt); guet?.unobserve(elt); } elt = el; vu = true; el.append(cv, couche); obsTaille.observe(el); guet?.observe(el); } cv.style.touchAction = o.defile ? 'pan-y' : 'none'; ctl.enableZoom = !o.defile; ctl.enableRotate = true; epingler([]); taille(); }
+  function monter(el, o = {}) { if (elt !== el || cv.parentNode !== el) { if (elt) { obsTaille.unobserve(elt); guet?.unobserve(elt); } elt = el; vu = true; el.append(cv, couche); obsTaille.observe(el); guet?.observe(el); } cv.style.touchAction = o.defile ? 'pan-y' : 'none'; ctl.enableZoom = !o.defile; ctl.enableRotate = true; epingler([]); taille(); }
   // appareil lent : moins de pixels d'abord, puis plus d'animation au repos
-  let lent = -4; function mesurer(ms) { if (ms > 3000) return; lent = lent < 0 ? lent + 1 : Math.max(0, lent + (ms > 250 ? 3 : ms > 48 ? 1 : -1)); if (lent >= 9 && cran < 2) { cran++; lent = 0; if (cran === 1) { R3.setPixelRatio(1); sol.shadow.mapSize.set(512, 512); sol.shadow.map?.dispose(); sol.shadow.map = null; taille(); majOmbre(); } else { uni.uIdle.value = 0; if (scn === 'saut') sol.castShadow = false; if (saut.c?.auto) vitrine(); } } }
-  let av = 0, fige = false, vu = true; const guet = 'IntersectionObserver' in window ? new IntersectionObserver(l => { const v = l[l.length - 1].isIntersecting; if (v && !vu) maj(); vu = v; }) : null; const avancer = dt => { if (al) pasAllure(dt); if (scn === 'saut') saut.pas(dt); }; function boucle(t) { requestAnimationFrame(boucle); if ((uni.uIdle.value || scn === 'saut') && av && vu) mesurer(t - av); const dt = fige ? 0 : Math.min(.05, (t - av) / 1000 || 0); av = t; if (!elt || !elt.isConnected || document.hidden || !scn || !vu) return; let anim = false;
+  let lent = -4; function mesurer(ms) { if (ms > 3000) return; lent = lent < 0 ? lent + 1 : Math.max(0, lent + (ms > 250 ? 3 : ms > 48 ? 1 : -1)); if (lent >= 9 && cran < 2) { cran++; lent = 0; if (cran === 1) { R3.setPixelRatio(1); sol.shadow.mapSize.set(512, 512); sol.shadow.map?.dispose(); sol.shadow.map = null; taille(); majOmbre(); } else uni.uIdle.value = 0; } }
+  let av = 0, fige = false, vu = true; const guet = 'IntersectionObserver' in window ? new IntersectionObserver(l => { const v = l[l.length - 1].isIntersecting; if (v && !vu) maj(); vu = v; }) : null;
+  function avancer(dt) {
+    if (!al) return;
+    pasAllure(dt);
+    if (scn === 'carriere') marcher(dt);
+    if (scn === 'pistes' && pis) traces();
+    maj();
+  }
+  function boucle(t) {
+    requestAnimationFrame(boucle);
+    const ms = t - av;
+    av = t;
+    if (!elt || !elt.isConnected || document.hidden || !scn || !vu) return;
+    const anime = !fige && (!!uni.uIdle.value || (al && !al.pause));
+    if (anime && ms > 0) mesurer(ms);
+    const dt = Math.min(.05, ms / 1000 || 0);
+    let anim = false;
     if (vol) { const k = Math.min(1, (t - vol.t0) / vol.ms), e = lisse(Math.max(0, k)); ctl.target.lerpVectors(vol.a, vol.b, e); const s = new THREE.Spherical(vol.s0.radius + (vol.r - vol.s0.radius) * e, vol.s0.phi + (vol.ph - vol.s0.phi) * e, vol.s0.theta + vol.dt * e); cam.position.setFromSpherical(s).add(ctl.target); if (k >= 1) vol = null; anim = true; }
     if (piedA) { const k = Math.min(1, (t - piedA.t0) / piedA.ms); piedT = piedA.a + (piedA.b - piedA.a) * lisse(Math.max(0, k)); orPied(); if (k >= 1) piedA = null; anim = true; }
-    if (uni.uIdle.value) { uni.uTime.value += dt; anim = true; } if (al) { pasAllure(dt); if (scn === 'carriere') marcher(dt); if (scn === 'pistes' && pis) traces(); anim = true; } if (scn === 'saut' && saut.c) { saut.pas(dt); anim = true; }
-    ctl.update(); if (!sale && !anim) return; if (ombre) { R3.shadowMap.needsUpdate = true; ombre = false; } cam.updateMatrixWorld(); if (pins.length) placerPins(); R3.render(S, cam); sale = false; }
+    if (anime) {
+      if (uni.uIdle.value) uni.uTime.value += dt;
+      if (al && !al.pause) avancer(dt);
+      anim = true;
+    }
+    ctl.update(); if (!sale && !anim) return; if (ombre && R3) { R3.shadowMap.needsUpdate = true; ombre = false; } cam.updateMatrixWorld(); if (pins.length) placerPins(); if (R3) R3.render(S, cam); else secours.render(gr, cam, scn, fils); sale = false; }
   requestAnimationFrame(boucle);
-  saut = moteurSaut({ THREE, S, uni, gr, cam, ctl, sol, col, teinte, tex, ciel, allure, maj, majOmbre, get al() { return al; }, get W() { return W; }, get H() { return H; } });
-  // la course de l'accueil ; image fixe si l'appareil ou la personne préfère le calme
-  function vitrine() { const anime = !calme.matches && cran < 2; saut.course('demo', { auto: anime, graine: 3 }); if (!anime) saut.image(.44); }
-  return { saut, uni, avancer, figer(b) { fige = b; }, cv, monter, scene, voir, robe, tapis, eclater, ferrer, allumer, allumerZones, eteindre, toucher, ecran, epingler, pins: () => pins, allure, battre, figure, lettres, isoler, detailler, disposer, aplomb, plomb, marcheDeCote, past, boards, maj, theme, vitrine, besoin, zoneDe, dist, M, gr, cam, ctl, S, R3, get etatAllure() { return al; }, get nom() { return scn; }, get vue() { return vue; }, get taille() { return [W, H]; } };
+  return { uni, avancer, figer(b) { fige = b; }, cv, monter, scene, voir, silhouette, robe, tapis, eclater, ferrer, allumer, allumerZones, eteindre, toucher, ecran, epingler, pins: () => pins, allure, vitesseAllure, pauseAllure, tempsAllure, battre, figure, lettres, isoler, detailler, disposer, aplomb, plomb, marcheDeCote, past, boards, maj, theme, besoin, zoneDe, dist, M, gr, cam, ctl, S, R3, get etatAllure() { return al; }, get nom() { return scn; }, get vue() { return vue; }, get taille() { return [W, H]; } };
+}
+
+// Neuf situations indépendantes. La réussite porte sur l'outil choisi.
+// Un geste à côté de la zone indique comment réessayer et ne coûte aucun point.
+const GESTES_PANSAGE = [
+  ['etrille', 'croupe', 'De la boue sèche colle à sa croupe. Avec quoi la décoller ?',
+    'Fais de petits cercles sur les parties charnues. Évite la tête et le bas des membres.',
+    ['bouchon', 'brosse-douce', 'cure-pied']],
+  ['bouchon', 'epaule', 'Après l’étrille, chasse la terre décollée sur l’épaule.',
+    'Passe les poils durs du bouchon dans le sens du poil.',
+    ['etrille', 'brosse-douce', 'cure-pied']],
+  ['brosse-douce', 'encolure', 'Quelle brosse enlève la poussière fine de l’encolure ?',
+    'Après le bouchon, les poils souples de la brosse douce lustrent la robe.',
+    ['bouchon', 'etrille', 'cure-pied']],
+  ['cure-pied', 'sabot', 'Il reste de la terre sous le sabot. Quel outil choisir ?',
+    'Le cure-pied dégage la terre des talons vers la pince. Préserve la fourchette.',
+    ['bouchon', 'brosse-douce', 'etrille']],
+  ['eponge', 'naseau', 'Avec quoi essuyer doucement le bord du naseau ?',
+    'Utilise une éponge propre et humide réservée à la tête.',
+    ['peigne', 'bouchon', 'etrille']],
+  ['peigne', 'criniere', 'Des mèches de la crinière sont emmêlées.',
+    'Démêle une petite mèche à la fois. Commence par les pointes et remonte doucement.',
+    ['eponge', 'brosse-douce', 'bouchon']],
+  ['epoussette', 'cotes', 'Quel linge passer sur les côtes pour la touche finale ?',
+    'L’époussette retire les dernières poussières et fait briller le poil.',
+    ['couteau-chaleur', 'peigne', 'bouchon']],
+  ['graisse', 'sabot', 'Ton moniteur te demande de graisser la corne du sabot.',
+    'La graisse à pieds s’applique au pinceau sur un pied propre.',
+    ['cure-pied', 'etrille', 'eponge']],
+  ['couteau-chaleur', 'epaule', 'Après la douche, retire le surplus d’eau sur l’épaule.',
+    'La lame souple du couteau de chaleur chasse l’eau de la robe.',
+    ['epoussette', 'bouchon', 'peigne']]
+];
+
+function soins() {
+  return GESTES_PANSAGE.map(([p, zone, titre, geste, autres]) => {
+    const outil = OUTILS.find(o => o.id === p);
+    return {
+      k: 'soin', a: 'pansage', id: 'pansage:' + p, p, zone, titre, geste,
+      reponse: maj1(outil.nom) + '. ' + geste, c: melange([p, ...autres])
+    };
+  });
+}
+
+// Petites silhouettes pour distinguer les outils même sur une tablette étroite.
+const FORMES_PANSAGE = {
+  etrille: '<ellipse cx="16" cy="16" rx="13" ry="10" fill="#ffb355"/><ellipse cx="16" cy="16" rx="9" ry="6"/><ellipse cx="16" cy="16" rx="5" ry="2.5"/>',
+  bouchon: '<rect x="3" y="6" width="26" height="8" rx="4" fill="#de9768"/><path fill="#f3bf85" d="M6 14h20l3 11H3Z"/><path d="M9 19l-1 6m5-7v7m5-6v6m4-7 1 7"/>',
+  'brosse-douce': '<path d="M8 13c0-11 16-11 16 0" stroke-width="4"/><path fill="#fff3d4" d="M5 15h22l2 9q-13 6-26 0Z"/><rect x="3" y="10" width="26" height="7" rx="3" fill="#7cd4bc"/><path d="M10 22v4m6-4v5m6-5v4"/>',
+  'cure-pied': '<path d="M20 14l-9 10 4 5-9-3-1-3L16 11" fill="#c6d3e2"/><rect x="17" y="1" width="8" height="19" rx="4" fill="#86cbe4" transform="rotate(42 21 10)"/>',
+  eponge: '<path fill="#ffd662" d="M7 6q8-2 17 0 7 2 4 9t-1 8Q18 29 7 26q-7-2-3-10T7 6Z"/><path d="M10 11h1m8 3h1m-8 6h1m9 1h1" stroke-width="3"/>',
+  peigne: '<path fill="#bcb1ea" d="M3 9h26v6H3Z"/><path d="M4 15v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9m4-9v9"/>',
+  epoussette: '<path d="M4 9l21-4 4 19-21 4Z" fill="#b0d1ee"/><path d="M4 9l18 13 3-17M10 25l12-3"/>',
+  graisse: '<path fill="#98d4a0" d="M5 13h20l-2 15H7Z"/><rect x="4" y="11" width="22" height="5" rx="2" fill="#5bb795"/><path d="M19 11l5-8 4 2-4 6M12 22h6"/>',
+  'couteau-chaleur': '<path fill="#88b8da" d="M3 8q13-7 26 0l-2 5q-11-5-22 0Z"/><path d="M6 13l9 8h2l9-8"/><rect x="13" y="18" width="6" height="11" rx="2" fill="#e69f78"/>'
+};
+function iconePansage(p) {
+  return el('span', {style:'flex:none;display:inline-flex', html:
+    `<svg width="30" height="30" viewBox="0 0 32 32" fill="none" stroke="#203a49" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${FORMES_PANSAGE[p]}</svg>`});
+}
+
+async function soin(q, vue, pan) {
+  const cible = CHEVAL.find(p => p.id === q.zone);
+  const boite = el('div', {class:'choix', role:'radiogroup', 'aria-label':'Outils de pansage'});
+  const titre = titreQ(q.titre, 'Glisse un outil sur le + ou choisis-le.');
+  const consigne = $('small', titre);
+  consigne.setAttribute('role','status');
+  const valider = el('button', {class:'btn', type:'button', disabled:true, onclick:appliquer}, 'Utiliser cet outil');
+  pan.append(titre, boite, valider);
+  let outil = null, fini = false, glisse = null;
+
+  function choisir(p) {
+    if (fini || pan.inert) return;
+    outil = p;
+    for (const b of boite.children) {
+      const actif = b.dataset.outil === p.id;
+      b.setAttribute('aria-checked', actif);
+      b.tabIndex = actif ? 0 : -1;
+      b.style.boxShadow = actif ? 'inset 0 0 0 3px var(--cobalt)' : '';
+    }
+    consigne.textContent = 'Touche le + ou valide ton choix.';
+    valider.disabled = false;
+    valider.textContent = 'Utiliser ' + p.nom;
+  }
+
+  function appliquer() {
+    if (!outil || fini || pan.inert || !pan.isConnected || run?.qs[run.i] !== q) return;
+    fini = true;
+    surTape = null;
+    st.epingler([]);
+    for (const b of boite.children) {
+      b.style.boxShadow = '';
+      b.disabled = true;
+      if (b.dataset.outil === q.p) b.classList.add('juste');
+      else if (b.dataset.outil === outil.id) b.classList.add('faux');
+    }
+    const ok = outil.id === q.p;
+    valider.remove();
+    consigne.remove();
+    repondre(q, ok, ok ? 'Le bon geste !' : 'Il fallait choisir ' + OUTILS.find(p => p.id === q.p).nom, q.geste, pan);
+  }
+
+  function toucherZone(x, y) {
+    if (fini || pan.inert) return;
+    if (!outil) {
+      consigne.textContent = 'Choisis d’abord un outil dans la boîte.';
+      return;
+    }
+    if (juste(cible, st.toucher(x, y), x, y)) appliquer();
+    else consigne.textContent = 'Vise le repère sur ' + cible.nom + ' ou utilise le bouton.';
+  }
+
+  for (const id of q.c) {
+    const p = OUTILS.find(o => o.id === id);
+    const b = el('button', {type:'button', class:'rep', 'data-outil':id,
+      role:'radio', 'aria-checked':false, tabIndex:boite.childElementCount ? -1 : 0,
+      style:'display:flex;align-items:center;gap:7px;line-height:1.13;padding:7px;touch-action:none;user-select:none;overflow-wrap:anywhere;font-size:clamp(14px,4vw,16px)',
+      onclick:() => choisir(p)
+    }, iconePansage(id), el('span', {}, maj1(p.nom)));
+    b.onkeydown = e => {
+      const pas = {ArrowUp:-1, ArrowLeft:-1, ArrowDown:1, ArrowRight:1}[e.key];
+      if (!pas || fini) return;
+      e.preventDefault();
+      const suivant = boite.children[(q.c.indexOf(id) + pas + q.c.length) % q.c.length];
+      suivant.focus();
+      suivant.click();
+    };
+    // Le glisser-déposer est facultatif. Le clavier et deux pressions suffisent.
+    b.onpointerdown = e => {
+      if (!e.isPrimary || e.button !== 0 || fini || pan.inert) return;
+      b.setPointerCapture(e.pointerId);
+      glisse = {id:e.pointerId, x:e.clientX, y:e.clientY};
+    };
+    b.onpointermove = e => {
+      if (!glisse || glisse.id !== e.pointerId || fini) return;
+      if (!glisse.icone) {
+        if (Math.hypot(e.clientX-glisse.x,e.clientY-glisse.y) < 10) return;
+        choisir(p);
+        glisse.icone = iconePansage(id);
+        glisse.icone.style.cssText = 'display:flex;position:fixed;z-index:20;pointer-events:none;background:#fff;border-radius:12px;padding:7px;box-shadow:0 3px 12px #112c4933';
+        pan.append(glisse.icone);
+      }
+      glisse.icone.style.left = (e.clientX-22) + 'px';
+      glisse.icone.style.top = (e.clientY-46) + 'px';
+    };
+    b.onlostpointercapture = b.onpointercancel = b.onpointerup = e => {
+      if (!glisse || glisse.id !== e.pointerId) return;
+      const icone = glisse.icone;
+      glisse = null;
+      icone?.remove();
+      if (!icone || e.type !== 'pointerup') return;
+      const r = vue.getBoundingClientRect();
+      if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) return;
+      const point = cibleBtn.getBoundingClientRect();
+      if (Math.hypot(e.clientX-point.x-point.width/2,e.clientY-point.y-point.height/2) < 24) appliquer();
+      else toucherZone(e.clientX,e.clientY);
+    };
+    boite.append(b);
+  }
+
+  if (!await montrer(vue, 'cheval', {vue:false}) || !pan.isConnected) return;
+  st.voir(cible.id === 'croupe' ? 'ensemble' : cible.v || 'ensemble', 0);
+  st.allumer(cible);
+  const cibleBtn = el('button', {class:'rond', type:'button', 'aria-label':'Appliquer sur ' + cible.nom,
+    onclick:() => outil ? appliquer() : consigne.textContent = 'Choisis d’abord un outil dans la boîte.'
+  }, el('i', {}, '+'));
+  st.epingler([{part:cible, libre:true, el:el('div', {class:'pin'}, cibleBtn)}]);
+  surTape = toucherZone;
 }
 
 // ====================================================================== SITE
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 // espace insécable devant la ponctuation double
 const typo = s => typeof s === 'string' ? s.replace(/ (?=[?!:;»])/g, '\u00a0') : s;
-const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const i in a) { const v = a[i]; if (v == null || v === false) continue; if (i.startsWith('on')) e.addEventListener(i.slice(2), v); else if (i === 'html') e.innerHTML = v; else if (i in e && !['style', 'list'].includes(i)) e[i] = v; else e.setAttribute(i, v); } e.append(...k.flat().filter(x => x != null && x !== false).map(typo)); return e; };
+const el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const i in a) { const v = a[i]; if (v == null || (v === false && !i.startsWith('aria-'))) continue; if (i.startsWith('on')) e.addEventListener(i.slice(2), v); else if (i === 'html') e.innerHTML = v; else if (i in e && !['style', 'list'].includes(i)) e[i] = v; else e.setAttribute(i, v); } e.append(...k.flat().filter(x => x != null && x !== false).map(typo)); return e; };
 const IC = { retour: '<path d="M15 5l-7 7 7 7"/>', fermer: '<path d="M6 6l12 12M18 6L6 18"/>', cadenas: '<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>', muet: '<path d="M4 9v6h4l5 4V5L8 9zM16 9.500l5 5M21 9.500l-5 5"/>', avant: '<path d="M9 5l7 7-7 7"/>', ok: '<path d="M4 13l5 5L20 6"/>', son: '<path d="M4 9v6h4l5 4V5L8 9zM16 9c1.500 1.600 1.500 4.400 0 6M18.500 6.500c3 3 3 8 0 11"/>' };
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const melange = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
@@ -1234,13 +1761,41 @@ const QC = Object.fromEntries([...QCM, ...ORAL].map(q => [q.id, q]));
 
 // ---------- état et progrès
 const CLE = 'passe-ton-galop-dabord', TAPIS = [['moutarde', '#dba019'], ['cerise', '#c3203c'], ['bleu roi', '#2450c4'], ['prune', '#6b2f6a'], ['sapin', '#1f6148']];
-let etat = { v: 1, niv: 2, robe: 'bai', tapis: '#dba019', m: {}, best: {}, parfaits: {}, son: true, t: 0 };
-try { const s = JSON.parse(localStorage.getItem(CLE)); if (s && s.v === 1) etat = { ...etat, ...s }; } catch { }
-function sauver() { etat.t = Date.now(); try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch { } }
+let memoireSeule = false;
+let etat = { v: 1, niv: 1, robe: 'bai', tapis: '#dba019', m: {}, best: {}, parfaits: {}, son: true, t: 0 };
+// Récupérer les entrées valides même si une sauvegarde est incomplète.
+function stockageIndisponible() {
+  memoireSeule = true;
+  const aide = $('#ou-progres');
+  if (aide) aide.textContent = 'Le navigateur bloque la sauvegarde. Tes progrès restent disponibles sur cette page uniquement.';
+}
+try {
+  const s = JSON.parse(localStorage.getItem(CLE));
+  if (s?.v === 1) {
+    const entier = x => Number.isSafeInteger(x) && x >= 0;
+    const gardes = (table, ok) => Object.fromEntries(Object.entries(table || {}).filter(([k, v]) => ok(v, k)));
+    etat.niv = entier(s.niv) && s.niv >= 1 && s.niv <= 7 ? s.niv : 2;
+    etat.ecole = s.ecole;
+    if (ROBES.some(r => r.id === s.robe)) etat.robe = s.robe;
+    if (TAPIS.some(([, couleur]) => couleur === s.tapis)) etat.tapis = s.tapis;
+    if (typeof s.son === 'boolean') etat.son = s.son;
+    if (entier(s.t)) etat.t = s.t;
+    etat.m = gardes(s.m, x => Array.isArray(x) && entier(x[0]) && x[0] <= 5 && entier(x[1]));
+    etat.best = gardes(s.best, (x, k) => entier(x) && (!/^examen[1-7]$/.test(k) || x <= 20));
+    etat.parfaits = gardes(s.parfaits, entier);
+  }
+} catch (e) {
+  if (!(e instanceof SyntaxError)) stockageIndisponible();
+}
+function sauver() {
+  etat.t = Date.now();
+  try { localStorage.setItem(CLE, JSON.stringify(etat)); }
+  catch { stockageIndisponible(); }
+}
 // boîtes de révision : 0 = à apprendre … 5 = bien su. « Acquis » à partir de 2.
-function noter(id, ok) { const x = etat.m[id] || [0, 0, 0]; x[0] = ok ? Math.min(5, x[0] + 1) : Math.max(0, x[0] - 2); x[1]++; x[2] = Date.now(); etat.m[id] = x; sauver(); }
+function noter(id, ok) { const x = etat.m[id] || [0, 0, 0]; x[0] = ok ? Math.min(5, x[0] + 1) : Math.max(0, x[0] - 2); x[1]++; x[2] = Date.now(); programmer(id,ok,x[0]); etat.m[id] = x; sauver(); }
 const boite = id => (etat.m[id] || [0])[0], acquis = ids => ids.filter(i => boite(i) >= 2).length;
-// un Galop est validé avec 16 bonnes réponses sur 20 à l'examen ; il ouvre un parcours et donne une robe
+// un Galop est validé avec 16 bonnes réponses sur 20 à l'examen ; il donne une robe
 const ADMIS = 16, RECOMPENSE = { 1: 'chocolat', 2: 'cafe-au-lait', 3: 'souris', 4: 'isabelle', 5: 'creme', 6: 'tachete', 7: 'blanc' };
 const noteDe = n => etat.best['examen' + n] == null ? null : 20 - etat.best['examen' + n], valide = n => (noteDe(n) ?? 0) >= ADMIS;
 const tirer = (ids, n) => melange(ids).map(i => [i, boite(i) + Math.random() * 1.6 - (etat.m[i] ? 0 : .4)]).sort((a, b) => a[1] - b[1]).slice(0, n).map(x => x[0]);
@@ -1255,90 +1810,222 @@ const AT = {
   pistes: { t: 'Le travail sur deux pistes', s: 'pistes', l: PISTES, d: 'Cession, épaule en dedans et rectitude, traces au sol.' }, bride: { t: 'La bride', s: 'bride', l: BRIDE, d: 'Deux mors, quatre rênes et une gourmette.' }, aplombs: { t: 'Les aplombs', s: 'aplombs', l: APLOMBS, d: 'Vingt défauts, de face, de profil et de dos.' } };
 const HAUTS = ['mors', 'protections', 'squelette', 'muscles', 'obstacles', 'enrenements', 'pistes', 'bride', 'aplombs'];
 const plancher = a => a === 'robes' ? 1 : a === 'carriere' ? 2 : a === 'allures' ? 3 : AT[a].l ? Math.min(...AT[a].l.map(p => p.g)) : 1;
-const niveau = a => Math.max(etat.niv, plancher(a)), parts = (a, n = niveau(a)) => AT[a].l.filter(p => p.g <= n);
+const filtreAtelier = {};
+const niveau = a => Math.max(filtreAtelier[a] || etat.niv, plancher(a)), parts = (a, n = niveau(a)) => AT[a].l.filter(p => p.g <= n);
 const robesDe = n => ROBES.filter(r => r.g <= n), marquesDe = n => MARQUES.filter(m => m.g <= n), figsDe = n => FIGURES.filter(f => f.g <= n), alluresDe = n => ALLURES.filter(f => f.g <= n), equipDe = n => EQUIPER.filter(e => e.g <= Math.max(2, n));
 function idsAtelier(a, n = niveau(a), pile = false) { const f = x => pile ? x.g === n : x.g <= n; if (AT[a].l) return AT[a].l.filter(f).map(p => a + ':' + p.id); if (a === 'robes') return [...ROBES, ...MARQUES].filter(f).map(r => 'robes:' + r.id); if (a === 'carriere') return [...(pile ? n === 5 : n >= 2) ? Object.keys(LETTRES).map(l => 'carriere:' + l) : [], ...FIGURES.filter(f).map(x => 'carriere:' + x.id)]; if (a === 'allures') return ALLURES.filter(f).map(x => 'allures:' + x.id); return EQUIPER.filter(e => pile ? e.g === n : e.g <= Math.max(2, n)).map(e => 'equiper:' + e.id); }
 const idsGalop = n => [...Object.keys(AT).flatMap(a => idsAtelier(a, n, true)), ...[...QCM, ...ORAL].filter(q => q[0] === n).map(q => q.id)];
 const perche = (a, b, l) => `<div class="perche" role="img" aria-label="${l || a + ' acquis sur ' + b}"><i style="width:${b ? Math.round(a / b * 100) : 0}%"></i></div>`;
 
 // ---------- 3D
-let st = null, prog = 0; const charge = f => { prog = f; $$('.attente').forEach(e => { $('i', e).style.width = Math.round(f * 100) + '%'; }); };
+let st = null, prog = 0; const charge = f => { prog = f; $$('.attente:not(.alerte)').forEach(e => { $('i', e).style.width = Math.round(f * 100) + '%'; }); };
 const pret3D = (async () => { const [T, O] = await Promise.all([import('three'), import('three/addons/controls/OrbitControls.js')]); await document.fonts?.load("800 40px 'Sofia Sans Condensed'").catch(() => { }); st = creerScene(T, O.OrbitControls, charge); return st; })(); pret3D.catch(() => { });
 let jeton = 0; const attente = () => el('div', { class: 'attente' }, el('span', {}, 'Le cheval arrive…'), el('div', { class: 'perche', html: `<i style="width:${Math.round(prog * 100)}%"></i>` }));
-async function montrer(vue, nom, o = {}) { const j = ++jeton; surTape = null; const w = attente(); if (!st || o.lent !== false) vue.append(w); try { await pret3D; if (j !== jeton) { w.remove(); return false; } st.monter(vue, o); await st.scene(nom, o); if (j !== jeton) { w.remove(); return false; } st.robe(etat.robe); st.tapis(etat.tapis); w.remove(); return true; } catch (e) { console.error(e); if (j === jeton) w.replaceChildren(el('span', {}, /webgl/i.test(e?.message) ? 'Ce navigateur n\'affiche pas la 3D. Essaie avec une version récente de Safari, Chrome ou Firefox.' : 'La 3D n\'a pas pu se charger. Vérifie ta connexion, puis recharge la page.')); return false; } }
-let surTape = null, app = null; { let x0, y0, t0; addEventListener('pointerdown', e => { if (e.target === st?.cv) { x0 = e.clientX; y0 = e.clientY; t0 = e.timeStamp; } }); addEventListener('pointerup', e => { if (e.target === st?.cv && surTape && Math.hypot(e.clientX - x0, e.clientY - y0) < 9 && e.timeStamp - t0 < 700) surTape(e.clientX, e.clientY); }); }
+// Le rendu logiciel couvre les ateliers sans animation ni shader de robe.
+const ateliersGL = new Set(['allures', 'carriere', 'pistes', 'robes']);
+const sansGL = () => st && !st.R3;
+async function montrer(vue, nom, o = {}) {
+  const j = ++jeton, w = attente();
+  surTape = null;
+  if (!st || o.lent !== false) vue.append(w);
+  try {
+    await pret3D;
+    if (j !== jeton) { w.remove(); return false; }
+    if (!st.R3 && (o.robeSpeciale || ateliersGL.has(nom) ||
+        ['robe','marque','composer'].includes(run?.qs?.[run.i]?.k))) {
+      throw new Error('WebGL indisponible');
+    }
+    st.monter(vue, o);
+    await st.scene(nom, o);
+    if (j !== jeton) { w.remove(); return false; }
+    st.robe(etat.robe); st.tapis(etat.tapis);
+    w.remove();
+    return true;
+  } catch (e) {
+    if (j !== jeton) { w.remove(); return false; }
+    if (!w.isConnected) vue.append(w);
+    const webgl = /webgl/i.test(e?.message);
+    if (!webgl) console.error(e);
+    w.classList.add('alerte');
+    w.replaceChildren(el('span', {}, webgl ?
+      'Cet atelier nécessite WebGL. Essaie avec une version récente de Safari, Chrome ou Firefox.' :
+      'La 3D n’a pas pu se charger. Vérifie ta connexion, puis recharge la page.'));
+    if (webgl && st) w.append(el('a', {href: '#ateliers'}, 'Voir les ateliers disponibles'));
+    else w.append(el('button', {class:'btn', onclick:()=>route()}, 'Réessayer'));
+    return false;
+  }
+}
+let surTape = null, app = null;
+{
+  // Un seul doigt immobile. Ni la fin d'un pincement, ni un aller-retour
+  // pour faire pivoter le cheval ne doivent compter comme une réponse.
+  let debut = null;
+  addEventListener('pointerdown', e => {
+    debut = e.isPrimary && e.button === 0 && e.target === st?.cv && surTape
+      ? { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, action: surTape } : null;
+  });
+  const aBouge = e => Math.hypot(e.clientX - debut.x, e.clientY - debut.y) >= 9;
+  addEventListener('pointermove', e => {
+    if (debut?.id === e.pointerId && aBouge(e)) debut = null;
+  });
+  addEventListener('pointercancel', () => { debut = null; });
+  addEventListener('pointerup', e => {
+    const ok = debut?.id === e.pointerId && e.target === st?.cv && debut.action === surTape &&
+      !aBouge(e) && e.timeStamp - debut.t < 700;
+    debut = null;
+    if (ok) surTape(e.clientX, e.clientY);
+  });
+}
 
 // ---------- reconnaissance d'une réponse sur le modèle
 const ALIAS = { 'boucles-filet': ['montant', 'sous-gorge'], 'l-anneaux': ['l-montant', 'l-muserolle', 'l-tetiere'] };
 const contient = (p, h) => { if (!h) return false; if (p.z) return p.z.includes(h.zone); if (!h.piece) return false; if (ALIAS[h.piece]) return ALIAS[h.piece].includes(p.id); return p.m.includes(h.piece) && (!p.f || p.f(h.repos) > -(AT.pied.l.includes(p) ? (p.id.startsWith('lacune') ? .003 : 5) : .008)); };
-function juste(p, h, x, y) { if (contient(p, h)) return true; if (p.z && h?.repos && !h.piece) { const zs = p.z.filter(z => Zn[z]); if (h.d && zs.some(z => st.dist(z, h.repos.x, h.repos.y, h.repos.z) < h.d * 1.18 + .04)) return true; } const e = st.ecran(p), b = st.cv.getBoundingClientRect(); return !!(e && e.f > 0 && Math.hypot(e.x - (x - b.left), e.y - (y - b.top)) < 20); }
+function juste(p, h, x, y) { if (contient(p, h)) return true;
+  // Une zone déjà identifiée a priorité sur la tolérance en pixels.
+  if (st.nom === 'squelette' || h?.piece || h?.zone) return false;
+  const e = st.ecran(p), b = st.cv.getBoundingClientRect(); return !!(e && e.f > 0 && Math.hypot(e.x - (x - b.left), e.y - (y - b.top)) < 20); }
 function nommer(a, h, n) { if (!h) return null; const l = AT[a].l; const c = l.filter(p => contient(p, h) && p.g <= n).sort((p, q) => p.z ? p.z.length - q.z.length : (q.f ? 1 : 0) - (p.f ? 1 : 0) || p.m.length - q.m.length); if (c[0]) return c[0]; const d = l.filter(p => contient(p, h)).sort((p, q) => p.z ? p.z.length - q.z.length : 0)[0]; return d || (NOMZ[h.zone] ? { nom: NOMZ[h.zone], z: [h.zone], id: h.zone } : null); }
-const VUE_OS = { crane: 'tete', mandibule: 'tete', ulna: 'ant', carpe: 'ant', metacarpe: 'ant', rotule: 'post', tarse: 'post', metatarse: 'post', phalange1: 'pied', phalange2: 'pied', phalange3: 'pied', sesamoides: 'pied', naviculaire: 'pied' };
+const VUE_OS = {
+  crane: 'tete', mandibule: 'tete',
+  thoraciques: 'colonne', lombaires: 'colonne', sacrum: 'colonne', 'cotes-os': 'colonne',
+  radius: 'ant', ulna: 'ant', carpe: 'ant', metacarpe: 'ant',
+  femur: 'post', rotule: 'post', tibia: 'post', tarse: 'post', metatarse: 'post',
+  phalange1: 'pied', phalange2: 'pied', phalange3: 'pied', sesamoides: 'pied', naviculaire: 'pied'
+};
+const CADRES_OS = [['ensemble', 'Entier'], ['tete', 'Tête'], ['colonne', 'Dos'], ['ant', 'Avant'], ['post', 'Arrière'], ['pied', 'Pied']];
 const vueDe = (a, p) => a === 'squelette' ? VUE_OS[p.id] || 'ensemble' : a === 'obstacles' ? 'seul' : a === 'bride' ? DETAIL_BRIDE.includes(p.id) ? 'detail' : ['b-mors', 'b-filet', 'b-gourmette'].includes(p.id) ? 'mors' : 'ensemble' : a === 'enrenements' ? { 'e-cavecon': 'tete', 'e-surfaix': 'surfaix' }[p.id] || 'ensemble' : a === 'cheval' || a === 'muscles' ? p.v || 'ensemble' : a === 'pied' ? ['paroi', 'pied-couronne'].includes(p.id) ? 'cote' : ['pince', 'mamelles'].includes(p.id) ? 'avant' : 'dessous' : 'ensemble';
 const cache3 = p => ['sanglons', 'panneau', 'gouttiere', 'faux-quartier', 'taquet', 'couteau'].includes(p.id);
 function preparer(a, p, ms = 500) { if (a === 'selle') { const e = cache3(p) ? 1 : 0; st.eclater(e); st.voir(e ? 'eclate' : 'ensemble', ms); } else { if (a === 'pied') st.ferrer(p.id === 'fer' || p.id === 'clous'); if (AT[a].seul) st.isoler(p); if (a === 'bride') st.detailler(DETAIL_BRIDE.includes(p.id)); if (a === 'obstacles') st.disposer([p.id]); st.voir(vueDe(a, p), ms); } }
 
 // ====================================================================== ACCUEIL
 const nivs = [1, 2, 3, 4, 5, 6, 7];
-function peindreAccueil() {
-  const n0 = etat.niv, ok0 = valide(n0); $('#go').classList.toggle('clair', ok0); $('#sauter').className = 'btn' + (ok0 ? '' : ' clair'); $('#sauter').innerHTML = (ok0 ? '' : ico('cadenas')) + 'Sauter'; $('#sauter').setAttribute('aria-label', ok0 ? 'Sauter le parcours' : 'Sauter, parcours fermé'); $('#niv').innerHTML = nivs.map(n => `<option value="${n}"${n === etat.niv ? ' selected' : ''}>Galop ${n}</option>`).join(''); $('#niv-examen').innerHTML = $('#niv').innerHTML;
-  const carte = a => { const i = idsAtelier(a), n = acquis(i); return `<li><a href="#${a}"><img src="img/${a}.jpg" alt="" loading="lazy" width="480" height="360"><h3>${AT[a].t}</h3><p>${AT[a].d}</p>${perche(n, i.length)}</a></li>`; }; $('#cartes').innerHTML = Object.keys(AT).filter(a => !HAUTS.includes(a)).map(carte).join(''); $('#cartes-hautes').innerHTML = HAUTS.map(carte).join(''); $('#groupe-haut').style.order = etat.niv > 3 ? 0 : 2;
-  $('#dossards').innerHTML = nivs.map(n => { const i = idsGalop(n), k = acquis(i); const v = valide(n), s = etat.best['saut' + n]; return `<li><a href="#galop-${n}"${v ? ' class="gagne"' : ''}><span class="dossard">${n}</span><span><h3>Galop ${n}</h3><p>${v ? `Validé, ${noteDe(n)} sur 20. ${s == null ? 'Son parcours est ouvert.' : s ? `Parcours : ${s} points.` : 'Parcours sans-faute.'}` : RESUME[n]}</p>${perche(k, i.length)}</span></a></li>`; }).join('');
-  $$('#choix-robe .past').forEach(b => { b.setAttribute('aria-pressed', b.dataset.r === etat.robe); b.classList.toggle('ferme', !!b.dataset.g && !valide(+b.dataset.g)); }); $$('#choix-tapis .past').forEach(b => b.setAttribute('aria-pressed', b.dataset.c === etat.tapis)); }
-const mot = t => { $('#mot').textContent = t; };
-$('#choix-robe').append(...['bai', 'alezan', 'noir', 'gris', 'palomino', 'pie', ...Object.values(RECOMPENSE)].map((r, i) => { const o = ROBES.find(x => x.id === r), g = i > 5 ? i - 5 : 0; return el('button', { type: 'button', class: 'past', 'data-r': r, 'data-g': g || null, title: maj1(o.nom), 'aria-label': 'Robe ' + o.nom, onclick() { if (g && !valide(g)) return mot(`Robe ${o.nom} : passe ton Galop ${g} d'abord !`); mot(''); etat.robe = r; sauver(); st?.robe(r); peindreAccueil(); }, html: `<i style="background:${o.mode === 3 ? 'linear-gradient(120deg,#5b301b 50%,#f0ede6 50%)' : `linear-gradient(120deg,${o.b} 62%,${o.c} 62%)`}"></i>${ico('cadenas')}` }); }));
-$('#choix-tapis').append(...TAPIS.map(([n, c]) => el('button', { type: 'button', class: 'past', 'data-c': c, title: maj1(n), 'aria-label': 'Tapis ' + n, onclick() { etat.tapis = c; sauver(); st?.tapis(c); peindreAccueil(); }, html: `<i style="background:${c}"></i>` })));
-$('#niv').onchange = e => { etat.niv = +e.target.value; sauver(); peindreAccueil(); }; const entrainer = n => { etat.niv = n; sauver(); lancer(parcoursMixte(n), 'Galop ' + n, 'accueil', 'mixte' + n); }, passer = (n, r = 'accueil') => { etat.niv = n; sauver(); lancer(examen(n), 'Examen, Galop ' + n, r, 'examen' + n, true); };
-$('#depart').onsubmit = e => { e.preventDefault(); entrainer(etat.niv); }; $('#passer').onclick = () => passer(etat.niv); $('#sauter').onclick = () => aller('saut-' + etat.niv);
-$('#form-examen').onsubmit = e => { e.preventDefault(); passer(+$('#niv-examen').value); };
-{ let sur = 0; $('#effacer').onclick = e => { if (!sur) { sur = 1; e.target.textContent = 'Appuie encore pour tout effacer'; setTimeout(() => { sur = 0; e.target.textContent = 'Remettre mes progrès à zéro'; }, 4000); return; } sur = 0; etat.m = {}; etat.best = {}; etat.parfaits = {}; if (Object.values(RECOMPENSE).includes(etat.robe)) { etat.robe = 'bai'; st?.robe('bai'); } sauver(); peindreAccueil(); e.target.textContent = 'Progrès effacés'; }; }
-$('#dessin-obstacle').innerHTML = (() => { const p = (x, y, r = 0) => `<g transform="translate(${x} ${y}) rotate(${r})">${Array.from({ length: 9 }, (_, i) => `<rect x="${i * 36}" y="0" width="36.500" height="17" fill="${i % 2 ? '#fff' : '#d02d26'}"/>`).join('')}<rect width="324" height="17" rx="8" fill="none" stroke="#8f1a15" stroke-width="2"/><rect y="11" width="324" height="6" fill="#14224a" opacity=".14"/></g>`; const m = x => `<path d="M${x - 44} 206h88l-8-16h-72z" fill="#c9d4ee"/><rect x="${x - 34}" y="40" width="13" height="152" rx="3" fill="#fff" stroke="#b7c4e6" stroke-width="2"/><rect x="${x + 21}" y="40" width="13" height="152" rx="3" fill="#fff" stroke="#b7c4e6" stroke-width="2"/>${[66, 104, 142].map(y => `<rect x="${x - 22}" y="${y}" width="44" height="10" rx="3" fill="#fff" stroke="#b7c4e6" stroke-width="2"/>`).join('')}`; return `<ellipse cx="260" cy="208" rx="250" ry="14" fill="#14224a" opacity=".12"/>${m(56)}${m(464)}${p(98, 58)}${p(98, 100)}${p(98, 142)}`; })();
-
 // ====================================================================== ATELIERS : DÉCOUVRIR
-const MODES = { cheval: ['voir', 'trouver', 'nommer', 'placer'], robes: ['voir', 'nommer', 'composer'], carriere: ['voir', 'trouver', 'nommer', 'placer'], allures: ['voir', 'nommer', 'ordre'], equiper: ['equiper'], protections: ['voir', 'nommer'], enrenements: ['voir', 'nommer'], aplombs: ['voir', 'nommer'], pistes: ['voir', 'nommer', 'regler'] }, NOMM = { regler: 'Régler', voir: 'Découvrir', trouver: 'Trouver', nommer: 'Nommer', placer: 'Placer', composer: 'Composer', ordre: 'Dans l\'ordre' };
+const MODES = { pansage:['voir','soin','trouver','nommer','placer'], cheval: ['voir', 'trouver', 'nommer', 'placer'], robes: ['voir', 'nommer', 'composer'], carriere: ['voir', 'trouver', 'nommer', 'placer'], allures: ['voir', 'nommer', 'ordre'], equiper: ['equiper'], protections: ['voir', 'nommer'], enrenements: ['voir', 'nommer'], aplombs: ['voir', 'nommer'], pistes: ['voir', 'nommer', 'regler'] }, NOMM = { soin:'Soigner', regler: 'Régler', voir: 'Découvrir', trouver: 'Trouver', nommer: 'Nommer', placer: 'Placer', composer: 'Composer', ordre: 'Dans l\'ordre' };
 const modesDe = a => MODES[a] || MODES.cheval;
 function barre(titre, retour, ...fin) { return el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Retour', onclick: retour, html: ico('retour') }), el('h1', { tabIndex: -1 }, titre), ...fin); }
 const onglets = (a, actif) => el('div', { class: 'modes', role: 'tablist' }, modesDe(a).map(m => el('button', { role: 'tab', 'aria-selected': m === actif, onclick: () => m === 'voir' ? atelier(a) : lancer(serie(a, m), AT[a].t, a, a + ':' + m) }, NOMM[m])));
-const choixNiveau = a => { const n = plancher(a); return el('select', { id: 'filtre', 'aria-label': 'Jusqu\'à quel Galop', onchange(e) { etat.niv = +e.target.value; sauver(); atelier(a); } }, nivs.filter(x => x >= n).map(x => el('option', { value: x, selected: x === niveau(a) }, 'Galop ' + x))); };
-function page(cls = 'app') { $('#accueil').hidden = true; app = $('#app'); app.hidden = false; app.className = ''; app.replaceChildren(); const m = el('main', { class: cls }); app.append(m); scrollTo(0, 0); return m; }
+const choixNiveau = a => { const n = plancher(a); return el('select', { id: 'filtre', 'aria-label': 'Jusqu\'à quel Galop', onchange(e) { filtreAtelier[a] = +e.target.value; atelier(a); } }, nivs.filter(x => x >= n).map(x => el('option', { value: x, selected: x === niveau(a) }, 'Galop ' + x))); };
+function page(cls = 'app') { jeton++; surTape = null; $('#accueil').hidden = true; app = $('#app'); app.hidden = false; app.className = ''; app.replaceChildren(); const m = el('main', { class: cls }); app.append(m); scrollTo(0, 0); return m; }
 async function atelier(a) {
   if (a === 'equiper') return lancer(serie(a, 'equiper'), AT[a].t, a, 'equiper'); const m = page(), vue = el('div', { class: 'vue' }), pan = el('div', { class: 'panneau' }); m.append(barre(AT[a].t, () => aller('ateliers'), choixNiveau(a)), vue, pan); $('h1', m).focus({ preventScroll: true });
   pan.append(onglets(a, 'voir')); const corps = el('div', { style: 'display:contents' }); pan.append(corps); if (a === 'robes') return voirRobes(vue, corps); if (a === 'carriere') return voirCarriere(vue, corps); if (a === 'allures') return voirAllures(vue, corps); if (a === 'aplombs') return voirAplombs(vue, corps); if (a === 'pistes') return voirPistes(vue, corps);
+  const os = a === 'squelette';
+  let cadrages;
+  if (os) {
+    // Réserver la place des commandes hors du canevas pour les petits écrans.
+    m.classList.add('atelier-os');
+    cadrages = el('div', { class: 'cadres-os', role: 'group', 'aria-label': 'Cadrage du squelette' });
+    const scene = el('div', { class: 'scene-os' });
+    vue.replaceWith(scene);
+    scene.append(cadrages, vue);
+    const corpsVisible = el('button', {
+      class: 'silhouette', 'aria-pressed': 'true', disabled: true, title: 'Afficher ou masquer la silhouette du cheval',
+      onclick() {
+        const visible = this.getAttribute('aria-pressed') !== 'true';
+        this.setAttribute('aria-pressed', visible);
+        st.silhouette(visible);
+      },
+      html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="barre-oeil" d="M3 3L21 21"/></svg><span>Silhouette</span>',
+      'aria-label': 'Silhouette du cheval'
+    });
+    $('.barre', m).insertBefore(corpsVisible, $('#filtre', m));
+  }
   const l = parts(a), fiche = el('div', { class: 'fiche', 'aria-live': 'polite' }), puces = el('div', { class: 'puces' }, l.map(p => el('button', { class: 'puce', 'aria-pressed': false, 'data-p': p.id, onclick: () => choisir(p) }, maj1(p.nom)))); let cur = null, ecl = null;
-  fiche.append(el('h2', {}, { pansage: 'Touche un outil', mors: 'Touche un mors', squelette: 'Touche un os', muscles: 'Touche un muscle' }[a] || 'Touche une partie'), el('p', {}, 'Ou choisis un nom dans la liste. Tu peux faire tourner le modèle et zoomer.')); corps.append(fiche, puces);
+  puces.inert = true;
+  function consigne() { fiche.replaceChildren(el('h2', {}, { pansage: 'Touche un outil', mors: 'Touche un mors', squelette: 'Touche un os', muscles: 'Touche un muscle' }[a] || 'Touche une partie'), el('p', {}, os ? 'Choisis un nom ou touche le squelette. Fais glisser pour tourner, pince pour zoomer.' : 'Ou choisis un nom dans la liste. Tu peux faire tourner le modèle et zoomer.')); }
+  consigne(); corps.append(fiche, puces);
   if (!await montrer(vue, AT[a].s)) return;
+  puces.inert = false;
   const o = el('div', { class: 'outils' }); vue.append(o); if (a === 'cheval') o.append(...[['ensemble', 'Entier'], ['tete', 'Tête'], ['avant', 'Avant'], ['arriere', 'Arrière'], ['membres', 'Membres']].map(([v, n]) => el('button', { onclick: () => st.voir(v) }, n)));
   if (a === 'selle') { ecl = el('input', { type: 'range', id: 'eclate', min: 0, max: 100, value: 0, oninput(e) { st.eclater(e.target.value / 100); }, onchange(e) { st.voir(e.target.value > 40 ? 'eclate' : 'ensemble'); } }); o.append(el('label', {}, 'Vue éclatée', ecl)); }
-  if (a === 'pied') { const f = el('button', { 'aria-pressed': false, onclick() { const b = f.getAttribute('aria-pressed') !== 'true'; f.setAttribute('aria-pressed', b); st.ferrer(b); } }, 'Avec le fer'); o.append(el('button', { onclick: () => st.voir('dessous') }, 'De dessous'), el('button', { onclick: () => st.voir('cote') }, 'De côté'), f); }
-  if (a === 'squelette') o.append(...[['ensemble', 'Entier'], ['tete', 'Tête'], ['colonne', 'Dos'], ['ant', 'Devant'], ['post', 'Derrière'], ['pied', 'Doigt']].map(([v, n]) => el('button', { onclick: () => st.voir(v) }, n)));
+  if (a === 'pied') { const f = el('button', { 'aria-pressed': false, onclick() { const b = f.getAttribute('aria-pressed') !== 'true'; f.setAttribute('aria-pressed', b); st.ferrer(b);
+    if (!b && ['fer', 'clous'].includes(cur?.id)) {
+      st.eteindre(); st.epingler([]); cur = null; consigne();
+      $$('.puce', puces).forEach(b => b.setAttribute('aria-pressed', 'false'));
+    }
+  } }, 'Avec le fer'); o.append(el('button', { onclick: () => st.voir('dessous') }, 'De dessous'), el('button', { onclick: () => st.voir('cote') }, 'De côté'), f); }
+  function cadreActif(v) {
+    for (const b of cadrages.children) b.setAttribute('aria-pressed', b.dataset.vue === v);
+  }
+  if (os) {
+    $('.silhouette', m).disabled = false;
+    cadrages.append(...CADRES_OS.map(([v, libelle]) => el('button', {
+      'data-vue': v, onclick() {
+        st.voir(v);
+        cadreActif(v);
+        if (!cur) return;
+        st.eteindre(); st.epingler([]); cur = null; consigne();
+        $$('.puce', puces).forEach(b => b.setAttribute('aria-pressed', 'false'));
+      }
+    }, libelle)));
+    cadreActif('ensemble');
+  }
   if (a === 'muscles') o.append(...[['ensemble', 'Entier'], ['avant', 'Avant'], ['arriere', 'Arrière'], ['dessus', 'Dessus'], ['sous', 'Dessous']].map(([v, n]) => el('button', { onclick: () => st.voir(v) }, n)));
   if (a === 'bride') o.append(...[['ensemble', 'Entière'], ['mors', 'La bouche'], ['detail', 'Le mors seul']].map(([v, n]) => el('button', { onclick: () => { st.detailler(v === 'detail'); st.voir(v); } }, n)));
   if (a === 'enrenements') o.append(...[['ensemble', 'Entier'], ['tete', 'Tête']].map(([v, n]) => el('button', { onclick: () => st.voir(v) }, n)));
   function choisir(p, tape) { cur = p; st.eteindre(); const seul = AT[a].seul, ob = a === 'obstacles'; if (!ob && a !== 'protections') st.allumer(p); if (seul) st.isoler(p); if (ob) st.disposer([p.id]); if (a === 'bride') st.detailler(DETAIL_BRIDE.includes(p.id) || tape && st.vue === 'detail'); if (a === 'selle' && cache3(p) && ecl.value < 40) { ecl.value = 100; st.eclater(1); st.voir('eclate'); } else if (!tape) a === 'selle' ? st.voir(ecl.value > 40 ? 'eclate' : 'ensemble') : st.voir(vueDe(a, p)); if (a === 'pied' && ['fer', 'clous'].includes(p.id)) $('[aria-pressed]', o).setAttribute('aria-pressed', true);
-    st.epingler([{ part: p, libre: 1, el: el('div', { class: 'pin nom' }, el('span', { class: 'plaque' }, maj1(p.nom))) }]); $$('.puce', puces).forEach(b => { const x = b.dataset.p === p.id; b.setAttribute('aria-pressed', x); if (x) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
+    if (os) cadreActif(st.vue);
+    st.epingler([{ part: p, impact: os && tape?.point, libre: 1, el: el('div', { class: 'pin nom' }, el('span', { class: 'plaque' }, maj1(p.nom))) }]); $$('.puce', puces).forEach(b => { const x = b.dataset.p === p.id; b.setAttribute('aria-pressed', x); if (x) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); });
     const i = l.indexOf(p), va = d => choisir(l[(i + d + l.length) % l.length]); fiche.replaceChildren(el('div', { class: 'nav' }, el('h2', { style: 'margin:0 auto 0 0' }, maj1(p.nom)), i >= 0 && el('button', { class: 'ico', 'aria-label': 'Précédent', onclick: () => va(-1), html: ico('retour') }), i >= 0 && el('button', { class: 'ico', 'aria-label': 'Suivant', onclick: () => va(1), html: ico('avant') })), el('p', {}, p.def || ''), p.g ? el('small', {}, `Au programme du Galop ${p.g}`) : ''); }
-  if (AT[a].seul || a === 'obstacles') return choisir(l[0]); surTape = (x, y) => { const h = st.toucher(x, y), p = nommer(a, h, niveau(a)); if (p) choisir(p, true); }; }
+  if (AT[a].seul || a === 'obstacles') return choisir(l[0]); surTape = (x, y) => { const h = st.toucher(x, y), p = nommer(a, h, niveau(a)); if (p) choisir(p, h); }; }
 
 async function voirRobes(vue, corps) { const n = niveau('robes'), fiche = el('div', { class: 'fiche', 'aria-live': 'polite' }), rs = robesDe(n), ms = marquesDe(n); let r = rs.find(x => x.id === etat.robe) || rs[0], mk = null; const pr = el('div', { class: 'puces' }), pm = el('div', { class: 'puces' });
-  const peindre = () => { const m = MARQUES.find(x => x.id === mk); st?.robe(r.id, m?.face, m?.sock); const o = m || r; fiche.replaceChildren(el('h2', {}, maj1(o.nom)), el('p', {}, o.def), el('small', {}, `Au programme du Galop ${o.g}`)); pr.replaceChildren(...rs.map(x => el('button', { class: 'puce', 'aria-pressed': x === r, onclick() { r = x; mk = null; peindre(); st.voir('ensemble'); } }, el('i', { style: `background:${x.mode === 3 ? 'linear-gradient(120deg,#5b301b 50%,#f0ede6 50%)' : `linear-gradient(120deg,${x.b} 60%,${x.c} 60%)`}` }), maj1(x.nom)))); pm.replaceChildren(...ms.map(x => el('button', { class: 'puce', 'aria-pressed': x.id === mk, onclick() { mk = mk === x.id ? null : x.id; peindre(); st.voir(!mk ? 'ensemble' : mk === 'balzane' ? 'ant' : 'tete'); } }, maj1(x.nom)))); };
-  corps.append(fiche, pr, pm); peindre(); if (await montrer(vue, 'cheval')) { vue.append(el('div', { class: 'outils' }, [['ensemble', 'Entier'], ['tete', 'Tête'], ['membres', 'Membres']].map(([v, t]) => el('button', { onclick: () => st.voir(v) }, t)))); peindre(); } }
+  const peindre = () => { const m = MARQUES.find(x => x.id === mk);
+    const contraste = m && (r.rose || ['gris','pie','tachete','blanc','creme'].includes(r.id));
+    const exemple = contraste ? rs.find(x => x.id === 'bai') || r : r;
+    st.robe(exemple.id, m?.face, m?.sock); const o = m || r; fiche.replaceChildren(el('h2', {}, maj1(o.nom)), el('p', {}, o.def), el('small', {}, contraste ? 'Marque montrée sur un bai pour mieux la distinguer.' : `Au programme du Galop ${o.g}`)); pr.replaceChildren(...rs.map(x => el('button', { class: 'puce', 'aria-pressed': x === exemple, onclick() { r = x; mk = null; peindre(); st.voir('ensemble'); } }, el('i', { style: `background:${x.mode === 3 ? 'linear-gradient(120deg,#5b301b 50%,#f0ede6 50%)' : `linear-gradient(120deg,${x.b} 60%,${x.c} 60%)`}` }), maj1(x.nom)))); pm.replaceChildren(...ms.map(x => el('button', { class: 'puce', 'aria-pressed': x.id === mk, onclick() { mk = mk === x.id ? null : x.id; peindre(); st.voir(!mk ? 'ensemble' : mk === 'balzane' ? 'ant' : 'tete'); } }, maj1(x.nom)))); };
+  corps.append(fiche, pr, pm); if (await montrer(vue, 'cheval', {robeSpeciale: true})) { vue.append(el('div', { class: 'outils' }, [['ensemble', 'Entier'], ['tete', 'Tête'], ['membres', 'Membres']].map(([v, t]) => el('button', { onclick: () => st.voir(v) }, t)))); peindre(); } }
 async function voirCarriere(vue, corps) { const n = niveau('carriere'), fs = figsDe(n), fiche = el('div', { class: 'fiche', 'aria-live': 'polite' }), pu = el('div', { class: 'puces' }); fiche.append(el('h2', {}, 'Les lettres'), el('p', {}, 'En partant de A et en tournant à main droite : A, K, E, H, C, M, B, F. A est du côté de l\'entrée. Choisis une figure pour la voir tracée.'));
-  pu.append(...fs.map(f => el('button', { class: 'puce', 'aria-pressed': false, onclick(e) { $$('.puce', pu).forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget)); st.figure(f); fiche.replaceChildren(el('h2', {}, maj1(f.nom)), el('p', {}, f.def), el('small', {}, `Au programme du Galop ${f.g}`)); } }, maj1(f.nom)))); corps.append(fiche, pu); if (await montrer(vue, 'carriere')) st.lettres(); }
+  pu.append(...fs.map(f => el('button', { class: 'puce', 'aria-pressed': false, onclick(e) { $$('.puce', pu).forEach(b => b.setAttribute('aria-pressed', b === e.currentTarget)); st.figure(f); fiche.replaceChildren(el('h2', {}, maj1(f.nom)), el('p', {}, f.def), el('small', {}, `Au programme du Galop ${f.g}`)); } }, maj1(f.nom)))); pu.inert = true; corps.append(fiche, pu); if (await montrer(vue, 'carriere')) { pu.inert = false; st.lettres(); } }
 // ---------- aplombs : un cheval d'aplomb qu'on déforme, avec son fil à plomb
 const NORMAL = { id: 'normal', nom: "d'aplomb", v: 'ap-ant', def: "De profil, le fil partage l'antérieur en deux jusqu'au boulet, puis tombe derrière les talons. De face, il suit le milieu du membre.", d: null };
 async function voirAplombs(vue, corps) { const l = [NORMAL, ...APLOMBS], fiche = el('div', { class: 'fiche', 'aria-live': 'polite' }), pu = el('div', { class: 'puces' }); let cur = NORMAL; corps.append(fiche, pu);
   const montre = v => { st.plomb(v); st.voir(v); }, choisir = p => { cur = p; st.aplomb(p.d); montre(p.v); const i = l.indexOf(p), va = d => choisir(l[(i + d + l.length) % l.length]); fiche.replaceChildren(el('div', { class: 'nav' }, el('h2', { style: 'margin:0 auto 0 0' }, maj1(p.nom)), el('button', { class: 'ico', 'aria-label': 'Précédent', onclick: () => va(-1), html: ico('retour') }), el('button', { class: 'ico', 'aria-label': 'Suivant', onclick: () => va(1), html: ico('avant') })), el('p', {}, p.def), el('small', {}, VUE_AP[p.v])); $$('.puce', pu).forEach(b => { const x = b.dataset.p === p.id; b.setAttribute('aria-pressed', x); if (x) b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' }); }); };
-  pu.append(...l.map(p => el('button', { class: 'puce', 'data-p': p.id, 'aria-pressed': false, onclick: () => choisir(p) }, maj1(p.nom)))); if (!await montrer(vue, 'aplombs', { vue: 'ap-ant' })) return; st.robe('alezan'); vue.append(el('div', { class: 'outils' }, [['ap-ant', 'Devant, profil'], ['ap-face', 'De face'], ['ap-post', 'Derrière, profil'], ['ap-dos', 'De dos']].map(([v, t]) => el('button', { onclick: () => montre(v) }, t)))); choisir(NORMAL); }
+  pu.append(...l.map(p => el('button', { class: 'puce', 'data-p': p.id, 'aria-pressed': false, onclick: () => choisir(p) }, maj1(p.nom)))); pu.inert = true; if (!await montrer(vue, 'aplombs', { vue: 'ap-ant' })) return; pu.inert = false; st.robe('alezan'); vue.append(el('div', { class: 'outils' }, [['ap-ant', 'Devant, profil'], ['ap-face', 'De face'], ['ap-post', 'Derrière, profil'], ['ap-dos', 'De dos']].map(([v, t]) => el('button', { onclick: () => montre(v) }, t)))); choisir(NORMAL); }
 // ---------- travail de côté
 const vuesPiste = () => el('div', { class: 'outils' }, [['ensemble', 'De trois quarts'], ['dessus', 'Du ciel'], ['face', 'De face']].map(([v, t]) => el('button', { onclick: () => st.voir(v) }, t)));
 async function voirPistes(vue, corps) { const n = niveau('pistes'), l = PISTES.filter(p => p.g <= (n > 6 ? 8 : n)), fiche = el('div', { class: 'fiche', 'aria-live': 'polite' }), pu = el('div', { class: 'puces' }); corps.append(fiche, pu); const choisir = p => { const t = st.marcheDeCote(p); fiche.replaceChildren(el('h2', {}, maj1(p.nom)), el('p', {}, p.def), el('small', {}, `Traces jaunes : antérieurs. Bleues : postérieurs. ${p.g > 7 ? 'Au-delà du Galop 7' : 'Au programme du Galop ' + p.g}`)); $$('.puce', pu).forEach(b => b.setAttribute('aria-pressed', b.dataset.p === p.id)); };
-  pu.append(...l.map(p => el('button', { class: 'puce', 'data-p': p.id, 'aria-pressed': false, onclick: () => choisir(p) }, maj1(p.nom)))); if (!await montrer(vue, 'pistes')) return; vue.append(vuesPiste()); choisir(l[l.length > 2 ? 2 : 0]); }
+  pu.append(...l.map(p => el('button', { class: 'puce', 'data-p': p.id, 'aria-pressed': false, onclick: () => choisir(p) }, maj1(p.nom)))); pu.inert = true; if (!await montrer(vue, 'pistes')) return; pu.inert = false; vue.append(vuesPiste()); choisir(l[l.length > 2 ? 2 : 0]); }
 let audio = null; const clop = (i) => { if (!audio) return; const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain(); o.type = 'triangle'; o.frequency.setValueAtTime(i ? 190 : 260, t); o.frequency.exponentialRampToValueAtTime(70, t + .07); g.gain.setValueAtTime(.35, t); g.gain.exponentialRampToValueAtTime(.001, t + .11); o.connect(g).connect(audio.destination); o.start(t); o.stop(t + .12); };
 const etiqPieds = () => ['AG', 'AD', 'PG', 'PD'].map(p => ({ pied: p, el: el('div', { class: 'pin nom' }, el('span', { class: 'plaque', style: 'font-size:14px;padding:4px 7px 3px' }, p)) }));
-async function voirAllures(vue, corps) { const l = alluresDe(niveau('allures')), fiche = el('div', { class: 'fiche', 'aria-live': 'polite' }), pu = el('div', { class: 'puces' }); let a = l[0], v = .4; corps.append(fiche, pu);
-  const temps = x => x.temps.map((t, i) => `${i + 1}. ${t.map(p => PIEDS[p]).join(' et ')}`).join('  ·  '); const jouer = x => { a = x; st.allure(x, v); fiche.replaceChildren(el('h2', {}, maj1(x.nom)), el('p', {}, x.def), el('small', {}, temps(x))); pu.replaceChildren(...l.map(q => el('button', { class: 'puce', 'aria-pressed': q === a, onclick: () => jouer(q) }, maj1(q.nom)))); };
-  if (!await montrer(vue, 'allures')) return; st.battre.length = 0; st.battre.push(clop); st.epingler(etiqPieds()); const s = el('button', { 'aria-pressed': !!audio, onclick() { if (audio) { audio.close(); audio = null; } else try { audio = new AudioContext(); } catch { } s.setAttribute('aria-pressed', !!audio); } }, 'Son des pas'); vue.append(el('div', { class: 'outils' }, el('label', {}, 'Vitesse', el('input', { type: 'range', id: 'vitesse', min: 12, max: 100, value: v * 100, oninput(e) { v = e.target.value / 100; st.allure(a, v); } })), s)); jouer(a); }
 
+async function voirAllures(vue, corps) {
+  const l = alluresDe(niveau('allures')), fiche = el('div', {class:'fiche'}),
+    pu = el('div', {class:'puces'}), pas = el('div', {class:'foulees'});
+  let v = .4;
+  const pause = el('button', {class:'commande', onclick(){
+    st.pauseAllure(!st.etatAllure.pause); actualiser();
+  }}, 'Pause');
+  const suivant = el('button', {class:'commande', onclick(){
+    st.tempsAllure(st.etatAllure.temps+1); actualiser();
+  }}, 'Temps suivant');
+  function actualiser(){
+    pause.textContent = st.etatAllure.pause ? 'Reprendre' : 'Pause';
+    $$('.appui',pas).forEach((b,i)=>b.setAttribute('aria-pressed',i===st.etatAllure.temps));
+  }
+  function jouer(x){
+    fiche.replaceChildren(el('h2',{},maj1(x.nom)),el('p',{},x.def));
+    pas.replaceChildren(...x.temps.map((t,i)=>el('button',{class:'appui',onclick(){
+      st.tempsAllure(i); actualiser();
+    }},el('b',{},i+1),t.map(p=>PIEDS[p]).join(' et '))));
+    pu.replaceChildren(...l.map(q=>el('button',{class:'puce','aria-pressed':q===x,onclick:()=>jouer(q)},maj1(q.nom))));
+    st.allure(x,v); actualiser();
+  }
+  if (!await montrer(vue, 'allures')) return;
+  st.battre.length = 0;
+  st.battre.push(clop,actualiser);
+  st.epingler(etiqPieds());
+  const son = el('button', {'aria-pressed':!!audio, onclick(){
+    if (audio) {audio.close();audio=null;} else try{audio=new AudioContext();}catch{}
+    this.setAttribute('aria-pressed',!!audio);
+  }}, 'Son des pas');
+  corps.append(fiche,el('div',{class:'etapes'},pause,suivant,son),pas,pu);
+  corps.append(el('div',{class:'vitesse'}, el('label',{}, 'Vitesse',
+    el('input',{type:'range',id:'vitesse',min:12,max:100,value:v*100,oninput(e){
+      v=+e.target.value/100; st.vitesseAllure(v);
+    }}))));
+  jouer(l[0]);
+}
 // ====================================================================== PARCOURS : fabrication des questions
 const cles = (a, n = niveau(a)) => parts(a, n).map(p => p.id), P_ = (a, id) => AT[a].l.find(p => p.id === id);
 const melangeur = (a, p, n) => { const chev = q => p.z ? q.z.some(z => p.z.includes(z)) : q.m.some(m => p.m.includes(m)) && !(p.f && q.f); let c = AT[a].l.filter(q => q !== p && q.nom !== p.nom && q.g <= Math.max(n, plancher(a)) && !chev(q)); if (c.length < 3) c = AT[a].l.filter(q => q !== p && q.nom !== p.nom && !chev(q)); const pr = melange(c.filter(q => q.v === p.v)); c = [...pr.slice(0, 3), ...melange(c.filter(q => !pr.includes(q)))]; return melange([p, ...c.slice(0, 3)]).map(q => q.id); };
@@ -1348,10 +2035,15 @@ const qQcm = q => Array.isArray(q[3]) ? { k: 'multi', q: q.id, o: melange([...q[
 const qRobe = (r, n) => ({ k: 'robe', r: r.id, c: quatre(ROBES.filter(x => x.g <= Math.max(n, 2)), r), id: 'robes:' + r.id }), qMarque = m => ({ k: 'marque', m: m.id, r: melange(['bai', 'alezan', 'noir'])[0], c: quatre(MARQUES, m), id: 'robes:' + m.id });
 const qFigure = f => ({ k: 'figure', f: f.id, c: quatre(FIGURES, f), id: 'carriere:' + f.id }), qLettre = l => ({ k: 'lettre', l, id: 'carriere:' + l }), qAllure = (x, n) => ({ k: 'allure', al: x.id, c: quatre(ALLURES.filter(y => y.g <= Math.max(4, n)), x), id: 'allures:' + x.id }), qOrdre = x => ({ k: 'ordre', al: x.id, id: 'allures:' + x.id });
 const proches = (a, id, n) => { const p = P_(a, id), l = AT[a].l.filter(q => q !== p), pr = melange(l.filter(q => a !== 'aplombs' || q.v === p.v)); return melange([p, ...pr.slice(0, 3)]).map(q => q.id); }, qAplomb = id => ({ k: 'aplomb', a: 'aplombs', p: id, c: proches('aplombs', id), id: 'aplombs:' + id }), qPiste = id => ({ k: 'piste', a: 'pistes', p: id, c: proches('pistes', id), id: 'pistes:' + id }), qRegler = id => ({ k: 'regler', a: 'pistes', p: id, id: 'pistes:' + id });
-const sans = (l, p) => l.map(x => x.slice(p.length));
 function serie(a, m) { const n = niveau(a);
-  if (a === 'robes') { const ids = idsAtelier('robes', n), pick = tirer(ids, 10); if (m === 'nommer') return pick.map(i => { const x = i.slice(6), r = ROBES.find(q => q.id === x); return r ? qRobe(r, n) : qMarque(MARQUES.find(q => q.id === x)); }); return Array.from({ length: 5 }, () => { const r = melange(robesDe(n).filter(x => !x.rose && x.mode !== 3 && x.mode !== 4))[0], f = n >= 3 ? melange(['', 'en-tete', 'liste'])[0] : '', s = [0, 1, 2, 3].map(() => n >= 3 && Math.random() < .35 ? 1 : 0); return { k: 'composer', r: r.id, f, s }; }); }
-  if (a === 'carriere') { if (m === 'placer') return [{ k: 'lettres', n: 8 }]; if (m === 'trouver') return melange(tirer(sans(Object.keys(LETTRES).filter(l => l !== 'A').map(l => 'carriere:' + l), 'carriere:'), 7)).map(qLettre); return tirer(figsDe(n).map(f => f.id), 7).map(i => qFigure(FIGURES.find(f => f.id === i))); }
+  if (m === 'soin') return soins().filter(q=>P_('pansage',q.p).g<=n);
+  if (a === 'robes') { const ids = idsAtelier('robes', n), pick = tirer(ids, 10); if (m === 'nommer') return pick.map(i => { const x = i.slice(6), r = ROBES.find(q => q.id === x); return r ? qRobe(r, n) : qMarque(MARQUES.find(q => q.id === x)); }); return Array.from({ length: 5 }, () => { const r = melange(robesDe(n).filter(x => !x.rose && x.mode !== 3 && x.mode !== 4))[0], f = n >= 3 ? melange(['', 'en-tete', 'liste'])[0] : '', s = [0, 1, 2, 3].map(() => n >= 3 && Math.random() < .35 ? 1 : 0); return { k: 'composer', id: 'robes:' + r.id, r: r.id, f, s }; }); }
+  if (a === 'carriere') {
+    if (m === 'placer') return [{ k: 'lettres', n: 8 }];
+    if (m === 'trouver') return melange(Object.keys(LETTRES).filter(l => l !== 'A')).map(qLettre);
+    const ids = figsDe(n).map(f => 'carriere:' + f.id);
+    return tirer(ids, 7).map(id => qFigure(FIGURES.find(f => 'carriere:' + f.id === id)));
+  }
   if (a === 'allures') { const l = alluresDe(n); return melange([...l, ...l, ...l]).slice(0, m === 'ordre' ? Math.min(5, l.length * 2) : 6).map(x => m === 'ordre' ? qOrdre(x) : qAllure(x, n)); }
   if (a === 'aplombs') return tirer(cles(a, n).map(i => a + ':' + i), 10).map(i => qAplomb(i.slice(8))); if (a === 'pistes') { const l = cles(a, n); return m === 'regler' ? melange(l).map(qRegler) : melange([...l, ...l]).slice(0, 5).map(qPiste); }
   if (a === 'equiper') { const e = equipDe(n); return [{ k: 'equiper', l: e.map(x => x.id), n: e.length }]; }
@@ -1365,7 +2057,7 @@ function faire(i, n, b) { const a = i.slice(0, i.indexOf(':')), x = i.slice(i.in
 // tire nb notions en variant les ateliers, puis complète s'il en manque
 function piocher(pool, n, nb) { const l = tirer([...new Set(pool)], pool.length), out = [], reste = [], vus = {}; for (const i of l) { const a = i.slice(0, i.indexOf(':')); if ((vus[a] = (vus[a] || 0) + 1) > Math.ceil(nb / 3)) { reste.push(i); continue; } if (out.length < nb) { const q = faire(i, n, out.length % 2); if (q) out.push(q); } }
   for (const i of reste) if (out.length < nb) { const q = faire(i, n, out.length % 2); if (q) out.push(q); } return out.sort((p, q) => (p.a || p.k).localeCompare(q.a || q.k)); }
-const vues3D = Object.keys(AT).filter(a => a !== 'equiper'), pile3D = n => vues3D.flatMap(a => idsAtelier(a, n, true));
+const vues3D = Object.keys(AT).filter(a => a !== 'equiper'), pile3D = n => vues3D.filter(a => !sansGL() || !ateliersGL.has(a)).flatMap(a => idsAtelier(a, n, true));
 // le niveau demandé, et rien d'autre
 const trois = (n, nb) => piocher(pile3D(n), n, nb);
 const theorie = (n, nb) => { const l = QCM.filter(q => q[0] === n); return tirer(l.map(q => q.id), nb).map(i => qQcm(QC[i])); };
@@ -1379,18 +2071,45 @@ function origine(q) { if (QC[q.q]) return [QC[q.q][0], QC[q.q][1]]; if (q.k === 
 
 // ====================================================================== PARCOURS : déroulement
 let run = null; const total = r => r.qs.reduce((s, q) => s + (q.n || 1), 0);
-function lancer(qs, titre, retour, cle, exam) { const m = /^(mixte|examen|trois|theorie|oral)(\d)/.exec(cle || ''); run = { qs, titre, retour, cle, exam: !!exam, niv: m ? +m[2] : 0, i: 0, res: [], err: [] }; aller('parcours'); }
-const haies = (res = run.res, t = total(run)) => { return el('div', { class: 'haies', role: 'img', 'aria-label': `Obstacle ${Math.min(res.length + 1, t)} sur ${t}`, html: Array.from({ length: t }, (_, i) => { const r = res[i], ici = i === res.length, c = r == null && !ici ? 'var(--ligne)' : 'currentColor', b = r == null ? (ici ? 'var(--cobalt)' : 'var(--ligne)') : 'var(--rouge)'; return `<svg viewBox="0 0 34 26" preserveAspectRatio="xMidYMax meet" class="${ici ? 'ici' : ''}"><path d="M4 26V7M30 26V7" stroke="${c}" stroke-width="3" stroke-linecap="round"/>${r === 0 ? `<path d="M5 24L28 15" stroke="${b}" stroke-width="4.500" stroke-linecap="round"/>` : `<path d="M4 12H30" stroke="${b}" stroke-width="4.500" stroke-dasharray="${r === 1 ? '5.200 5.200' : 'none'}"/><path d="M4 12H30" stroke="#fff" stroke-width="4.500" stroke-dasharray="5.200 5.200" stroke-dashoffset="5.200" opacity="${r === 1 ? 1 : 0}"/>`}</svg>`; }).join('') }); };
-let touches = null; addEventListener('keydown', e => { if (!touches || e.target.matches('input,select')) return; if (e.key === 'Enter' && $('.suite .btn') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('.suite .btn').click(); } else if (/^[1-4]$/.test(e.key)) $$('.choix button')[e.key - 1]?.click(); });
+function lancer(qs, titre, retour, cle, exam, options={}) { if (!qs?.length) return; const m = /^(mixte|examen|trois|theorie|oral)(\d)/.exec(cle || ''); run = { qs, titre, retour, cle, exam: !!exam, niv: m ? +m[2] : 0, i: 0, res: [], err: [], ...options }; aller('parcours'); }
+
+function progressionQuiz() {
+  const t=total(run);
+  return el('div',{class:'avancement',role:'progressbar','aria-label':'Réponses',
+    'aria-valuemin':0,'aria-valuemax':t,'aria-valuenow':run.res.length},
+    Array.from({length:t},(_,i)=>el('i',{class:run.res[i]===1?'bon':run.res[i]===0?'erreur':i===run.res.length?'ici':''})));
+}
+let touches = null; addEventListener('keydown', e => { if (!touches || e.repeat || e.target.matches('input,select') || $('.panneau[inert]')) return; if (e.key === 'Enter' && $('.suite .btn') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('.suite .btn').click(); } else if (/^[1-4]$/.test(e.key)) $$('.choix button')[e.key - 1]?.click(); });
 function parcours() { if (!run) return aller('accueil', true); if (run.i >= run.qs.length) return bilan(); const q = run.qs[run.i], txt = ['qcm', 'multi', 'oral'].includes(q.k), m = page('app' + (txt ? ' texte' : '')), vue = el('div', { class: 'vue' }), pan = el('div', { class: 'panneau' }); touches = true;
-  m.append(el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Quitter le parcours', onclick: () => { const r = run.retour; run = null; aller(r === 'equiper' ? 'ateliers' : r); }, html: ico('fermer') }), haies(), el('span', { style: 'font-weight:700;min-width:44px;text-align:right' }, compte())), vue, pan); const o = origine(q); if (o) pan.append(el('p', { class: 'niveau' }, el('b', {}, run.niv && o[0] < run.niv ? `Rappel du Galop ${o[0]}` : `Galop ${o[0]}`), `, ${o[1][0].toLowerCase() + o[1].slice(1)}`)); jeu[q.k](q, vue, pan); }
-const compte = () => `${Math.min(run.res.length + 1, total(run))}/${total(run)}`, refaireHaies = () => { const h = $('.haies'); if (h) { h.nextSibling.textContent = compte(); h.replaceWith(haies()); } };
+  m.append(el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Quitter la séance', onclick: () => { const r = run.retour; run = null; aller(r === 'equiper' ? 'ateliers' : r); }, html: ico('fermer') }), progressionQuiz(), el('span', { style: 'font-weight:700;min-width:44px;text-align:right' }, compte())), vue, pan); if (txt) vue.append(el('img',{src:'img/'+(q.k==='oral'?'pomelo':'revoir')+'.svg',alt:''}));
+  const o = origine(q); if (o) pan.append(el('p', { class: 'niveau' }, el('b', {}, run.niv && o[0] < run.niv ? `Rappel du Galop ${o[0]}` : `Galop ${o[0]}`), `, ${o[1][0].toLowerCase() + o[1].slice(1)}`)); // Les consignes restent visibles pendant le chargement, mais une question
+  // visuelle ne peut pas être validée avant l'apparition de son modèle.
+  if (!txt) pan.inert = true;
+  jeu[q.k](q, vue, pan).then(() => {
+    if (!txt && pan.isConnected && !$('.attente', vue)) pan.inert = false;
+  });
+}
+const compte = () => `${Math.min(run.res.length + 1, total(run))}/${total(run)}`, actualiserQuiz = () => { const h = $('.avancement'); if (h) { h.nextSibling.textContent = compte(); h.replaceWith(progressionQuiz()); } };
 // une réponse : ok, explication, suite
-function repondre(q, ok, titre, texte, pan, auto) { run.res.push(ok ? 1 : 0); if (q.id) noter(q.id, ok); if (!ok) run.err.push({ q, titre: enonce(q), rep: solution(q) }); refaireHaies(); surTape = null; if (st?.nom === 'saut') st.saut.verdict(ok); suite(ok, titre, texte, pan, auto); }
-function suite(ok, titre, texte, pan, auto) { const b = el('button', { class: 'btn', onclick: () => { clearTimeout(tm); run.i++; parcours(); } }, 'Continuer'), s = el('div', { class: 'suite ' + (ok ? 'ok' : 'ko'), role: 'status' }, el('b', {}, titre || (ok ? 'Passé !' : 'Barre !')), texte && el('p', {}, texte), b); pan.append(s); s.scrollIntoView({ block: 'nearest' }); const tm = auto ? setTimeout(() => b.isConnected && b.click(), auto) : 0; }
-const enonce = q => ({ trouver: () => 'Trouver ' + P_(q.a, q.p).nom, nommer: () => 'Nommer ' + P_(q.a, q.p).nom, qcm: () => QC[q.q][2], multi: () => QC[q.q][2], oral: () => QC[q.q][2], aplomb: () => 'Reconnaître un défaut d\'aplomb', piste: () => 'Reconnaître un mouvement', regler: () => 'Régler ' + P_(q.a, q.p).nom, robe: () => 'Reconnaître une robe', marque: () => 'Nommer une marque blanche', composer: () => 'Composer une robe', figure: () => 'Reconnaître une figure', lettre: () => 'Placer la lettre ' + q.l, allure: () => 'Reconnaître une allure', ordre: () => 'Le poser des pieds : ' + ALLURES.find(x => x.id === q.al).nom, placer: () => 'Placer ' + (q.e ? P_(q.a, q.e).nom : 'les plaques'), equiper: () => 'Équiper le cheval' })[q.k]?.() || '';
+function repondre(q, ok, titre, texte, pan, auto) {
+  if (!pan.isConnected || run?.qs[run.i] !== q || $('.suite', pan)) return;
+  run.res.push(ok ? 1 : 0); if (q.id) noter(q.id, ok); if (!ok) run.err.push({ q, titre: enonce(q), rep: solution(q) }); actualiserQuiz(); surTape = null; suite(ok, titre, texte, pan, auto); }
+
+function suite(ok, titre, texte, pan) {
+  const r=run, i=r.i;
+  const b=el('button',{class:'btn', onclick(){
+    if (run!==r || i!==r.i || !pan.isConnected) return;
+    r.i++; parcours();
+  }}, i+1===r.qs.length?'Voir mon résultat':'Continuer');
+  const carte=el('div',{class:'suite '+(ok?'ok':'ko'),role:'status'},
+    el('b',{},titre||(ok?'Bien joué !':'À retenir')),texte&&el('p',{},texte),b);
+  pan.append(carte);
+  carte.scrollIntoView({block:'nearest'});
+  memoriserLecon(r);
+}
+const enonce = q => ({ soin:()=>q.titre, trouver: () => 'Trouver ' + P_(q.a, q.p).nom, nommer: () => 'Nommer ' + P_(q.a, q.p).nom, qcm: () => QC[q.q][2], multi: () => QC[q.q][2], oral: () => QC[q.q][2], aplomb: () => 'Reconnaître un défaut d\'aplomb', piste: () => 'Reconnaître un mouvement', regler: () => 'Régler ' + P_(q.a, q.p).nom, robe: () => 'Reconnaître une robe', marque: () => 'Nommer une marque blanche', composer: () => 'Composer une robe', figure: () => 'Reconnaître une figure', lettre: () => 'Placer la lettre ' + q.l, allure: () => 'Reconnaître une allure', ordre: () => 'Le poser des pieds : ' + ALLURES.find(x => x.id === q.al).nom, placer: () => 'Placer ' + (q.e ? P_(q.a, q.e).nom : 'les plaques'), equiper: () => 'Équiper le cheval' })[q.k]?.() || '';
 const nomDef = q => { const p = P_(q.a, q.p); return maj1(p.nom) + '. ' + p.def; };
-const solution = q => ({ aplomb: () => nomDef(q), piste: () => nomDef(q), regler: () => P_(q.a, q.p).def, trouver: () => P_(q.a, q.p).def, nommer: () => P_(q.a, q.p).def, qcm: () => QC[q.q][3], multi: () => QC[q.q][3].join('. ') + '.', oral: () => QC[q.q][3].join('. ') + '.', robe: () => { const r = ROBES.find(x => x.id === q.r); return maj1(r.nom) + '. ' + r.def; }, marque: () => { const r = MARQUES.find(x => x.id === q.m); return maj1(r.nom) + '. ' + r.def; }, figure: () => { const r = FIGURES.find(x => x.id === q.f); return maj1(r.nom) + '. ' + r.def; }, lettre: () => 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', allure: () => ALLURES.find(x => x.id === q.al).def, ordre: () => ALLURES.find(x => x.id === q.al).temps.map((t, i) => `${i + 1}. ${t.map(p => PIEDS[p]).join(' et ')}`).join(', '), composer: () => ROBES.find(x => x.id === q.r).def, placer: () => q.e ? P_(q.a, q.e).def : '', equiper: () => q.t || '' })[q.k]?.() || '';
+const solution = q => ({ soin:()=>q.reponse, aplomb: () => nomDef(q), piste: () => nomDef(q), regler: () => P_(q.a, q.p).def, trouver: () => P_(q.a, q.p).def, nommer: () => P_(q.a, q.p).def, qcm: () => QC[q.q][3], multi: () => QC[q.q][3].join('. ') + '.', oral: () => QC[q.q][3].join('. ') + '.', robe: () => { const r = ROBES.find(x => x.id === q.r); return maj1(r.nom) + '. ' + r.def; }, marque: () => { const r = MARQUES.find(x => x.id === q.m); return maj1(r.nom) + '. ' + r.def; }, figure: () => { const r = FIGURES.find(x => x.id === q.f); return maj1(r.nom) + '. ' + r.def; }, lettre: () => 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', allure: () => ALLURES.find(x => x.id === q.al).def, ordre: () => ALLURES.find(x => x.id === q.al).temps.map((t, i) => `${i + 1}. ${t.map(p => PIEDS[p]).join(' et ')}`).join(', '), composer: () => ROBES.find(x => x.id === q.r).def, placer: () => q.e ? P_(q.a, q.e).def : '', equiper: () => q.t || '' })[q.k]?.() || '';
 // quatre plaques à choisir
 function choix(q, pan, opts, bon, fini) { const box = el('div', { class: 'choix' }, opts.map(o => el('button', { class: 'plaque', 'data-o': o.id, onclick() { $$('button', box).forEach(b => { b.disabled = true; if (b.dataset.o === bon) b.classList.add('juste'); }); const ok = o.id === bon; if (!ok) this.classList.add('faux'); fini(ok, o); } }, maj1(o.nom)))); pan.append(box); return box; }
 const titreQ = (t, s) => el('div', { class: 'enonce' }, el('h2', {}, t), s && el('small', {}, s));
@@ -1398,93 +2117,237 @@ const titreQ = (t, s) => el('div', { class: 'enonce' }, el('h2', {}, t), s && el
 const QUOI = { mors: 'le mors en jaune', squelette: 'l\'os en jaune', muscles: 'le muscle en jaune', protections: 'cette protection', enrenements: 'le matériel en jaune', obstacles: 'cet obstacle' };
 // six obstacles dans le champ, dont le bon
 const champ = p => { const l = melange(OBSTACLES.filter(o => o !== p && o.v === p.v)).slice(0, 5); st.disposer(melange([p, ...l]).map(o => o.id)); st.voir('champ', 0); };
-const decor = async vue => { if (await montrer(vue, 'saut', { vue: false })) st.saut.question(); };
 const jeu = {
-  async trouver(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Touche ' + p.nom, 'Tourne le modèle si besoin.')); if (!await montrer(vue, AT[q.a].s, { vue: false })) return; preparer(q.a, p, 0); if (q.a === 'obstacles') champ(p);
-    surTape = (x, y) => { const h = st.toucher(x, y), ok = juste(p, h, x, y); if (!ok && (!h || (h.hors && q.a !== 'cheval'))) return; const o = ok ? null : nommer(q.a, h, niveau(q.a)); st.allumer(p); if (!ok) { if (o) st.allumer(o, 'hb'); if (q.a === 'cheval') st.voir(vueDe(q.a, p)); } st.epingler([{ part: p, libre: 1, el: el('div', { class: 'pin nom juste' }, el('span', { class: 'plaque' }, maj1(p.nom))) }, ...(o && o.z !== p.z ? [{ part: o, libre: 1, el: el('div', { class: 'pin nom faux' }, el('span', { class: 'plaque' }, maj1(o.nom))) }] : [])]); repondre(q, ok, ok ? null : o ? `Barre ! Là, c'est ${o.nom}` : null, `${maj1(p.nom)} : ${p.def[0].toLowerCase() + p.def.slice(1)}`, pan, ok ? 3000 : 0); }; },
-  async nommer(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ(`Comment s'appelle ${QUOI[q.a] || 'la partie en jaune'} ?`)); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => { st?.epingler([{ part: p, libre: 1, el: el('div', { class: 'pin nom juste' }, el('span', { class: 'plaque' }, maj1(p.nom))) }]); repondre(q, ok, ok ? null : `Barre ! C'est ${p.nom}`, p.def, pan, ok ? 2600 : 0); }); if (!await montrer(vue, AT[q.a].s, { vue: false })) return; preparer(q.a, p, 0); if (!['protections', 'obstacles'].includes(q.a)) st.allumer(p); },
-  async qcm(q, vue, pan) { const x = QC[q.q], r = [x[3], ...x[4]]; const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', onclick() { $$('button', box).forEach((b, k) => { b.disabled = true; if (q.o[k] === 0) b.classList.add('juste'); }); if (i) this.classList.add('faux'); repondre(q, !i, null, x[5], pan); } }, maj1(r[i])))); pan.append(titreQ(x[2]), box); decor(vue); },
+  soin,
+  async trouver(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Touche ' + p.nom, q.a === 'squelette' ? 'Tu peux tourner le squelette et zoomer.' : 'Tourne le modèle si besoin.')); if (!await montrer(vue, AT[q.a].s, { vue: false })) return; preparer(q.a, p, 0); if (q.a === 'obstacles') champ(p);
+    surTape = (x, y) => { const h = st.toucher(x, y), ok = juste(p, h, x, y); if (!ok && (!h || (h.hors && q.a !== 'cheval'))) return; const o = ok ? null : nommer(q.a, h, niveau(q.a)); st.allumer(p); if (!ok) { if (o) st.allumer(o, 'hb'); if (q.a === 'cheval' || q.a === 'squelette') st.voir(vueDe(q.a, p)); } st.epingler([{ part: p, libre: 1, el: el('div', { class: 'pin nom juste' }, el('span', { class: 'plaque' }, maj1(p.nom))) }, ...(o && o.z !== p.z ? [{ part: o, libre: 1, el: el('div', { class: 'pin nom faux' }, el('span', { class: 'plaque' }, maj1(o.nom))) }] : [])]); repondre(q, ok, ok ? null : o ? `Là, c'est ${o.nom}` : null, `${maj1(p.nom)} : ${p.def[0].toLowerCase() + p.def.slice(1)}`, pan, ok ? 3000 : 0); }; },
+  async nommer(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ(`Comment s'appelle ${QUOI[q.a] || 'la partie en jaune'} ?`)); const reponses = choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => { st?.epingler([{ part: p, libre: 1, el: el('div', { class: 'pin nom juste' }, el('span', { class: 'plaque' }, maj1(p.nom))) }]); repondre(q, ok, ok ? null : `C'est ${p.nom}`, p.def, pan, ok ? 2600 : 0); }); const boutons = $$('button', reponses);
+    boutons.forEach(b => b.disabled = true);
+    if (!await montrer(vue, AT[q.a].s, { vue: false })) return;
+    preparer(q.a, p, 0);
+    if (!['protections', 'obstacles'].includes(q.a)) st.allumer(p);
+    requestAnimationFrame(() => { if (pan.isConnected) boutons.forEach(b => b.disabled = false); }); },
+  async qcm(q, vue, pan) { const x = QC[q.q], r = [x[3], ...x[4]]; const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', onclick() { $$('button', box).forEach((b, k) => { b.disabled = true; if (q.o[k] === 0) b.classList.add('juste'); }); if (i) this.classList.add('faux'); repondre(q, !i, null, x[5], pan); } }, maj1(r[i])))); pan.append(titreQ(x[2]), box);  },
   async multi(q, vue, pan) { const x = QC[q.q], r = [...x[3], ...x[4]], nb = x[3].length, mis = new Set(); const val = el('button', { class: 'btn', disabled: true, onclick() { let ok = true; $$('button', box).forEach((b, k) => { const i = q.o[k], bon = i < nb, pris = mis.has(i); b.disabled = true; if (bon) b.classList.add('juste'); else if (pris) b.classList.add('faux'); if (bon !== pris) ok = false; }); val.remove(); const oubli = x[3].filter((_, i) => !mis.has(i)).length; repondre(q, ok, null, (oubli && !ok ? `${oubli > 1 ? oubli + ' réponses oubliées' : 'Une réponse oubliée'}. ` : '') + x[5], pan); } }, 'Valider');
-    const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', 'aria-pressed': 'false', onclick() { mis.has(i) ? mis.delete(i) : mis.add(i); this.setAttribute('aria-pressed', mis.has(i)); val.disabled = !mis.size; } }, el('span', {}, r[i])))); pan.append(titreQ(x[2], 'Coche toutes les bonnes réponses.'), box, val); decor(vue); },
+    const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', 'aria-pressed': 'false', onclick() { mis.has(i) ? mis.delete(i) : mis.add(i); this.setAttribute('aria-pressed', mis.has(i)); val.disabled = !mis.size; } }, el('span', {}, r[i])))); pan.append(titreQ(x[2], 'Coche toutes les bonnes réponses.'), box, val);  },
   // comme devant l'enseignant : on répond à voix haute, puis on se corrige avec les points attendus
-  async oral(q, vue, pan) { const x = QC[q.q], pts = x[3], dit = new Set(), seuil = Math.ceil(pts.length * .7); const voir = el('button', { class: 'btn', onclick() { voir.remove(); aide.textContent = 'Coche ce que tu as dit.'; const box = el('div', { class: 'choix long' }, pts.map((p, i) => el('button', { class: 'rep', 'aria-pressed': 'false', onclick() { dit.has(i) ? dit.delete(i) : dit.add(i); this.setAttribute('aria-pressed', dit.has(i)); } }, el('span', {}, p)))), val = el('button', { class: 'btn', onclick() { $$('button', box).forEach((b, i) => { b.disabled = true; if (dit.has(i)) b.classList.add('juste'); }); val.remove(); const ok = dit.size >= seuil; repondre(q, ok, null, `${dit.size} point${dit.size > 1 ? 's' : ''} sur ${pts.length}. ${ok ? 'Relis ceux qui manquent.' : `Il en faut au moins ${seuil}.`}`, pan); } }, 'Valider'); pan.append(box, val); } }, 'Voir les points attendus'), aide = el('small', {}, 'À l\'oral : réponds à voix haute, comme devant ton moniteur.');
-    const t = titreQ(x[2]); t.append(aide); pan.append(t, voir); decor(vue); },
-  async aplomb(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Quel est ce défaut d\'aplomb ?', VUE_AP[p.v] + '.')); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => repondre(q, ok, ok ? null : `Barre ! Il est : ${p.nom}`, p.def, pan, ok ? 3000 : 0)); if (await montrer(vue, 'aplombs', { vue: p.v })) { st.robe('alezan'); st.aplomb(p.d); st.plomb(p.v); st.voir(p.v, 0); } },
-  async piste(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Quel est ce mouvement ?', 'Traces jaunes : antérieurs. Bleues : postérieurs.')); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => repondre(q, ok, ok ? null : `Barre ! C'est ${p.nom}`, p.def, pan, ok ? 4200 : 0)); if (await montrer(vue, 'pistes')) { vue.append(vuesPiste()); st.marcheDeCote(p); } },
+  async oral(q, vue, pan) { const x = QC[q.q], pts = x[3], dit = new Set(), seuil = Math.ceil(pts.length * .7); const voir = el('button', { class: 'btn', onclick() { voir.remove(); aide.textContent = 'Coche ce que tu as dit.'; const box = el('div', { class: 'choix long' }, pts.map((p, i) => el('button', { class: 'rep', 'aria-pressed': 'false', onclick() { dit.has(i) ? dit.delete(i) : dit.add(i); this.setAttribute('aria-pressed', dit.has(i)); } }, el('span', {}, p)))), val = el('button', { class: 'btn', onclick() { $$('button', box).forEach((b, i) => { b.disabled = true; if (dit.has(i)) b.classList.add('juste'); }); val.remove(); const ok = dit.size >= seuil; repondre(q, ok, null, `${dit.size} point${dit.size > 1 ? 's' : ''} sur ${pts.length}. ${dit.size === pts.length ? 'Tu as cité tous les points.' : ok ? 'Relis ceux qui manquent.' : `Il en faut au moins ${seuil}.`}`, pan); } }, 'Valider'); pan.append(box, val); } }, 'Voir les points attendus'), aide = el('small', {}, 'À l\'oral : réponds à voix haute, comme devant ton moniteur.');
+    const t = titreQ(x[2]); t.append(aide); pan.append(t, voir);  },
+  async aplomb(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Quel est ce défaut d\'aplomb ?', VUE_AP[p.v] + '.')); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => repondre(q, ok, ok ? null : `C’est ${p.nom}`, p.def, pan, ok ? 3000 : 0)); if (await montrer(vue, 'aplombs', { vue: p.v })) { st.robe('alezan'); st.aplomb(p.d); st.plomb(p.v); st.voir(p.v, 0); } },
+  async piste(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Quel est ce mouvement ?', 'Traces jaunes : antérieurs. Bleues : postérieurs.')); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => repondre(q, ok, ok ? null : `C'est ${p.nom}`, p.def, pan, ok ? 4200 : 0)); if (await montrer(vue, 'pistes')) { vue.append(vuesPiste()); st.marcheDeCote(p); } },
   // on règle soi-même l'orientation et l'incurvation, puis on compare
   async regler(q, vue, pan) { const p = P_(q.a, q.p), but = { 'epaule-dedans': [[9, 25], [.24, .55]], cession: [[-6, 6], [-.09, .09]], droit: [[-4, 4], [-.07, .07]] }[p.id], v = { y: melange([-22, -16])[0], k: -.34 }; const maj = () => st?.marcheDeCote({ id: 'libre', k: v.k, n: p.id === 'cession' && Math.abs(v.k) < .1 ? .30 : v.k * 1.05, y: v.y, r: p.r });
     const cur = (t, a, b, min, max, k, f) => el('label', { class: 'reglage' }, el('b', {}, t), el('span', {}, a), el('input', { type: 'range', min, max, value: v[k] * f, 'aria-label': t, oninput(e) { v[k] = e.target.value / f; maj(); } }), el('span', {}, b)); const box = el('div', { class: 'reglages' }, cur('Épaules', 'vers le mur', 'en dedans', -30, 30, 'y', 1), cur('Incurvation', 'à droite', 'à gauche', -55, 55, 'k', 100)), dans = (x, [a, b]) => x >= a && x <= b;
     const val = el('button', { class: 'btn', onclick() { const a = dans(v.y, but[0]), b = dans(v.k, but[1]); box.remove(); val.remove(); st.marcheDeCote(p); repondre(q, a && b, null, (a && b ? '' : !a && !b ? 'Ni l\'orientation ni l\'incurvation. ' : a ? 'L\'orientation est bonne, pas l\'incurvation. ' : 'L\'incurvation est bonne, pas l\'orientation. ') + p.def, pan); } }, 'Valider');
     pan.append(titreQ({ 'epaule-dedans': 'Place-le en épaule en dedans', cession: 'Place-le pour une cession à la jambe gauche', droit: 'Redresse-le' }[p.id], 'Le mur est à sa droite.'), box, val); if (await montrer(vue, 'pistes', { vue: 'dessus' })) { vue.append(vuesPiste()); maj(); } },
-  async robe(q, vue, pan) { const r = ROBES.find(x => x.id === q.r); pan.append(titreQ('Quelle est sa robe ?')); choix(q, pan, q.c.map(i => ROBES.find(x => x.id === i)), q.r, ok => repondre(q, ok, ok ? null : `Barre ! Il est ${r.nom}`, r.def, pan, ok ? 2600 : 0)); if (await montrer(vue, 'cheval')) st.robe(q.r); },
-  async marque(q, vue, pan) { const m = MARQUES.find(x => x.id === q.m); pan.append(titreQ(q.m === 'balzane' ? 'Comment s\'appelle cette marque blanche sur le membre ?' : q.m === 'ladre' ? 'Comment s\'appelle cette zone rose ?' : 'Comment s\'appelle cette marque blanche ?')); choix(q, pan, q.c.map(i => MARQUES.find(x => x.id === i)), q.m, ok => repondre(q, ok, ok ? null : `Barre ! C'est : ${m.nom}`, m.def, pan, ok ? 2600 : 0)); if (await montrer(vue, 'cheval', { vue: q.m === 'balzane' ? 'ant' : 'tete' })) { st.robe(q.r, m.face, m.sock); if (q.m !== 'balzane') st.voir('face', 0); } },
+  async robe(q, vue, pan) { const r = ROBES.find(x => x.id === q.r); pan.append(titreQ('Quelle est sa robe ?')); choix(q, pan, q.c.map(i => ROBES.find(x => x.id === i)), q.r, ok => repondre(q, ok, ok ? null : `Il est ${r.nom}`, r.def, pan, ok ? 2600 : 0)); if (await montrer(vue, 'cheval')) st.robe(q.r); },
+  async marque(q, vue, pan) { const m = MARQUES.find(x => x.id === q.m); pan.append(titreQ(q.m === 'balzane' ? 'Comment s\'appelle cette marque blanche sur le membre ?' : q.m === 'ladre' ? 'Comment s\'appelle cette zone rose ?' : 'Comment s\'appelle cette marque blanche ?')); choix(q, pan, q.c.map(i => MARQUES.find(x => x.id === i)), q.m, ok => repondre(q, ok, ok ? null : `C’est ${m.nom}`, m.def, pan, ok ? 2600 : 0)); if (await montrer(vue, 'cheval', { vue: q.m === 'balzane' ? 'ant' : 'tete' })) { st.robe(q.r, m.face, m.sock); if (q.m !== 'balzane') st.voir('face', 0); } },
   async composer(q, vue, pan) { const r = ROBES.find(x => x.id === q.r), SN = ['antérieure gauche', 'antérieure droite', 'postérieure gauche', 'postérieure droite']; const bz = q.s.map((v, i) => v && SN[i]).filter(Boolean), txt = maj1(r.nom) + (q.f ? `, ${q.f === 'liste' ? 'une liste' : 'une marque en tête'}` : '') + (bz.length === 4 ? ', quatre balzanes' : bz.length ? `, ${bz.length > 1 ? 'balzanes' : 'balzane'} ${bz.join(' et ')}` : ''); const n = niveau('robes'); let c = { r: null, f: '', s: [0, 0, 0, 0] };
     pan.append(titreQ(txt, 'Compose ce cheval, puis valide.')); const lr = el('div', { class: 'puces' }), lm = el('div', { class: 'puces' }), va = el('button', { class: 'btn', onclick() { const ok = c.r === q.r && c.f === q.f && c.s.every((v, i) => v === q.s[i]); [lr, lm, va].forEach(x => x.remove()); appliquer(q); repondre(q, ok, null, ok ? r.def : `Voici le bon cheval : ${txt.toLowerCase()}.`, pan); } }, 'Valider');
     const appliquer = x => { const f = MARQUES.find(m => m.id === x.f); st?.robe(x.r || 'cafe-au-lait', f?.face, x.s.map(v => v * .30)); }; const p = () => { lr.replaceChildren(...robesDe(n).map(x => el('button', { class: 'puce', 'aria-pressed': c.r === x.id, onclick() { c.r = x.id; p(); } }, maj1(x.nom)))); lm.replaceChildren(...(n < 3 ? [] : [...[['en-tete', 'En-tête'], ['liste', 'Liste']].map(([i, t]) => el('button', { class: 'puce', 'aria-pressed': c.f === i, onclick() { c.f = c.f === i ? '' : i; p(); } }, t)), ...['AG', 'AD', 'PG', 'PD'].map((t, i) => el('button', { class: 'puce', 'aria-pressed': !!c.s[i], title: 'Balzane ' + SN[i], onclick() { c.s[i] ^= 1; p(); } }, 'Balzane ' + t))])); va.disabled = !c.r; va.style.opacity = c.r ? 1 : .5; appliquer(c); }; pan.append(lr, lm, va); p(); if (await montrer(vue, 'cheval', { vue: 'hero' })) { vue.append(el('div', { class: 'outils' }, [['hero', 'Entier'], ['tete', 'Tête'], ['membres', 'Membres']].map(([v, t]) => el('button', { onclick: () => st.voir(v) }, t)))); appliquer(c); } },
-  async lettre(q, vue, pan) { pan.append(titreQ(`Touche la place de la lettre ${q.l}`, 'A est du côté de l\'entrée.')); if (!await montrer(vue, 'carriere')) return; const m = {}; for (const l in LETTRES) if (l !== 'A') m[l] = false; st.lettres(m); surTape = (x, y) => { const h = st.toucher(x, y); if (!h?.lettre || h.lettre === 'A') return; const ok = h.lettre === q.l; st.lettres({ [q.l]: '#ffd02e', ...(ok ? {} : { [h.lettre]: '#ff8d84' }) }); repondre(q, ok, ok ? null : `Barre ! Ici, c'est ${h.lettre}`, 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', pan, ok ? 2000 : 0); }; },
-  async figure(q, vue, pan) { const f = FIGURES.find(x => x.id === q.f); pan.append(titreQ('Quelle figure trace ce cavalier ?')); choix(q, pan, q.c.map(i => FIGURES.find(x => x.id === i)), q.f, ok => repondre(q, ok, ok ? null : `Barre ! C'est ${f.nom}`, f.def, pan, ok ? 2600 : 0)); if (await montrer(vue, 'carriere')) { st.lettres(); st.figure(f); } },
-  async allure(q, vue, pan) { const a = ALLURES.find(x => x.id === q.al); pan.append(titreQ('Quelle est cette allure ?', 'Regarde dans quel ordre les pieds se posent.')); choix(q, pan, q.c.map(i => ALLURES.find(x => x.id === i)), q.al, ok => repondre(q, ok, ok ? null : `Barre ! C'est ${a.nom}`, a.def, pan, ok ? 3200 : 0)); if (await montrer(vue, 'allures')) { st.battre.length = 0; st.epingler(etiqPieds()); st.allure(a, .42); } },
+  async lettre(q, vue, pan) {
+    // Une reprise après « Placer » peut demander A, normalement donné comme repère.
+    const entree = q.l === 'A';
+    pan.append(titreQ('Touche la place de la lettre ' + q.l,
+      entree ? 'L’entrée est en bas de la carrière.' : 'A est du côté de l’entrée.'));
+    if (!await montrer(vue, 'carriere')) return;
+    const masque = {};
+    for (const l in LETTRES) if (entree || l !== 'A') masque[l] = false;
+    st.lettres(masque);
+    surTape = (x, y) => {
+      const h = st.toucher(x, y);
+      if (!h?.lettre || (!entree && h.lettre === 'A')) return;
+      const ok = h.lettre === q.l;
+      st.lettres({ [q.l]: '#ffd02e', ...(ok ? {} : { [h.lettre]: '#ff8d84' }) });
+      repondre(q, ok, ok ? null : "Ici, c'est " + h.lettre, solution(q), pan, ok ? 2000 : 0);
+    };
+  },
+  async figure(q, vue, pan) { const f = FIGURES.find(x => x.id === q.f); pan.append(titreQ('Quelle figure trace ce cavalier ?')); choix(q, pan, q.c.map(i => FIGURES.find(x => x.id === i)), q.f, ok => repondre(q, ok, ok ? null : `C'est ${f.nom}`, f.def, pan, ok ? 2600 : 0)); if (await montrer(vue, 'carriere')) { st.lettres(); st.figure(f); } },
+  async allure(q, vue, pan) { const a = ALLURES.find(x => x.id === q.al); pan.append(titreQ('Quelle est cette allure ?', 'Regarde dans quel ordre les pieds se posent.')); choix(q, pan, q.c.map(i => ALLURES.find(x => x.id === i)), q.al, ok => repondre(q, ok, ok ? null : `C'est ${a.nom}`, a.def, pan, ok ? 3200 : 0)); if (await montrer(vue, 'allures')) { st.battre.length = 0; st.epingler(etiqPieds()); st.allure(a, .42); } },
   async ordre(q, vue, pan) { const a = ALLURES.find(x => x.id === q.al), dep = a.dep; let temps = a.temps, i = 0, reste = null; const suiv = el('p', {}, dep ? `Premier temps : ${PIEDS[dep]}. Touche ensuite les pieds dans l'ordre.` : 'Touche les pieds, temps par temps. Si deux pieds se posent ensemble, commence par la paire de ton choix.'); pan.append(titreQ(maj1(a.nom), `${temps.length} temps`), suiv); if (!await montrer(vue, 'allures')) return; st.epingler(etiqPieds()); const colore = (p, c) => { const m = st.past[p].material; m.color.set(c); m.opacity = 1; st.maj(); };
-    const poses = [], num = p => { const e = st.pins().find(x => x.pied === p); $('.plaque', e.el).textContent = `${p} ${i + 1}`; e.el.classList.add('juste'); }; if (dep) { colore(dep, '#ffd02e'); num(dep); poses.push(dep); i = 1; reste = [...temps[1]]; } let tap = 0;
-    surTape = (x, y) => { const h = st.toucher(x, y); if (!h?.pied || poses.includes(h.pied)) return; if (!reste) { if (temps[1].includes(h.pied)) temps = [temps[1], temps[0]]; reste = [...temps[0]]; } if (reste.includes(h.pied)) { colore(h.pied, '#ffd02e'); num(h.pied); poses.push(h.pied); reste = reste.filter(p => p !== h.pied); if (!reste.length) { i++; if (i >= temps.length) { surTape = null; setTimeout(() => { st.allure(a, .42); repondre(q, true, null, a.def, pan, 4200); }, 350); return; } reste = [...temps[i]]; } } else { colore(h.pied, '#f0574c'); surTape = null; setTimeout(() => { st.eteindre(); st.allure(a, .32); repondre(q, false, `Barre ! ${h.pied[0] === 'A' ? 'L\'' : 'Le '}${PIEDS[h.pied]} ne vient pas là`, solution(q) + '.', pan); }, 500); } }; },
-  async placer(q, vue, pan) { const a = q.a; pan.append(titreQ('Replace les plaques', 'Choisis une plaque, puis touche son numéro. Tu peux aussi la faire glisser.')); if (!await montrer(vue, AT[a].s, { vue: false })) return; const n = niveau(a), l = parts(a, n).filter(p => !['anterieur', 'posterieur', 'fer', 'clous', 'gouttiere', ...DETAIL_BRIDE].includes(p.id)); let vs = a === 'cheval' ? (n < 2 ? ['ensemble', 'ensemble', 'tete'] : n < 3 ? ['ensemble', 'tete', 'membres'] : ['ensemble', 'tete', 'ant', 'post', 'membres']) : a === 'pied' ? ['dessous'] : a === 'selle' && n >= 3 ? ['eclate', 'ensemble'] : a === 'squelette' ? ['ensemble', 'ant', 'post', 'pied'] : a === 'bride' ? ['bouche'] : ['ensemble']; const v = q.bis && vs.length > 1 ? melange(vs.slice(1))[0] : vs[0]; if (a === 'selle') st.eclater(v === 'eclate' ? 1 : 0); if (a === 'obstacles') champ(l[Math.floor(Math.random() * l.length)]); else st.voir(v, 0); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-    const [W, H] = st.taille, sel = []; const bons = tirer(l.map(p => a + ':' + p.id), l.length).map(i => P_(a, i.slice(a.length + 1))); for (const min of [58, 44, 34]) for (const p of bons) { if (a === 'obstacles' && !st.M[p.id][0].visible) continue; if (sel.length >= 5 || sel.some(s => s.p === p)) continue; if (a === 'cheval' && v !== 'ensemble' && ['tete', 'encolure'].includes(p.id)) continue; const e = st.ecran(p); if (!e || e.f < .12 || e.x < 26 || e.y < 26 || e.x > W - 26 || e.y > H - 26) continue; if (sel.every(s => Math.hypot(s.x - e.x, s.y - e.y) > min && !(s.p.z && p.z && s.p.z.some(z => p.z.includes(z))))) sel.push({ p, x: e.x, y: e.y }); } sel.sort((s, t) => s.x - t.x);
-    let act = null; const mis = {}, pl = el('div', { class: 'plateau' }), pins = sel.map((s, i) => { const r = el('button', { class: 'rond', 'aria-label': 'Repère ' + (i + 1), onclick: () => viser(i) }, el('i', {}, i + 1)), e = el('div', { class: 'pin' }, r); return { part: s.p, el: e, r }; }); st.epingler(pins); const val = el('button', { class: 'btn', hidden: true, onclick: verifier }, 'Vérifier');
-    const plaques = melange(sel).map(s => { const b = el('button', { class: 'plaque', 'aria-pressed': false, 'data-p': s.p.id }, maj1(s.p.nom)); glisser(b, s.p.id); return b; }); pl.append(...plaques, val); pan.append(pl);
-    function dessine() { pins.forEach((k, i) => { const id = mis[i]; k.el.replaceChildren(id ? el('button', { class: 'plaque', onclick: () => { delete mis[i]; dessine(); } }, maj1(P_(a, id).nom)) : k.r); }); plaques.forEach(b => { b.style.visibility = Object.values(mis).includes(b.dataset.p) ? 'hidden' : ''; b.setAttribute('aria-pressed', b.dataset.p === act); }); val.hidden = Object.keys(mis).length < sel.length; pins.forEach(k => k.el.classList.toggle('vise', !!act)); st.maj(); }
-    function viser(i) { if (act) { mis[i] = act; act = null; dessine(); } }
-    function glisser(b, id) { let g = null, x0, y0; b.onpointerdown = e => { x0 = e.clientX; y0 = e.clientY; b.setPointerCapture(e.pointerId); act = act === id ? null : id; dessine(); }; b.onpointermove = e => { if (!b.hasPointerCapture(e.pointerId)) return; if (!g && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) { g = b.cloneNode(true); g.classList.add('fantome'); g.removeAttribute('aria-pressed'); document.body.append(g); act = id; dessine(); } if (g) { g.style.left = e.clientX + 'px'; g.style.top = e.clientY + 'px'; } }; b.onpointerup = b.onpointercancel = e => { if (!g) return; g.remove(); g = null; const r = st.cv.getBoundingClientRect(); let bi = -1, bd = 54; pins.forEach((k, i) => { const d = Math.hypot(k.x - (e.clientX - r.left), k.y - (e.clientY - 26 - r.top)); if (d < bd && !mis[i]) { bd = d; bi = i; } }); if (bi >= 0) { act = id; viser(bi); } else { act = null; dessine(); } }; b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act = act === id ? null : id; dessine(); } }; }
-    function verifier() { let f = 0; pins.forEach((k, i) => { const ok = mis[i] === sel[i].p.id; if (!ok) f++; run.res.push(ok ? 1 : 0); noter(a + ':' + sel[i].p.id, ok); if (!ok) { const x = { ...q, e: sel[i].p.id }; run.err.push({ q: qTrouver(a, sel[i].p.id), titre: enonce(x), rep: sel[i].p.def }); } k.el.replaceChildren(el('span', { class: 'plaque' }, ok ? maj1(sel[i].p.nom) : `${maj1(sel[i].p.nom)}`)); k.el.classList.add(ok ? 'juste' : 'faux'); }); for (let i = sel.length; i < q.n; i++)run.res.push(1); val.remove(); pl.remove(); refaireHaies(); st.maj(); suite(!f, f ? (f > 1 ? `${f} barres !` : 'Barre !') : 'Passé !', f ? 'En rouge, les plaques que tu avais mal placées. Elles sont maintenant à leur place.' : 'Toutes les plaques sont au bon endroit.', pan); } dessine(); },
-  async lettres(q, vue, pan) { pan.append(titreQ('Replace les huit lettres', 'Choisis une lettre, puis touche son panneau. L\'entrée est en bas.')); if (!await montrer(vue, 'carriere')) return; const vide = {}; for (const l in LETTRES) vide[l] = false; st.lettres(vide); let act = null; const mis = {}, pl = el('div', { class: 'plateau' }), val = el('button', { class: 'btn', hidden: true, onclick() { let f = 0; const c = {}; for (const l in LETTRES) { const ok = mis[l] === l; if (!ok) { f++; run.err.push({ q: qLettre(l), titre: 'Placer la lettre ' + l, rep: solution({ k: 'lettre' }) }); } c[l] = ok ? '#ffd02e' : '#ff8d84'; run.res.push(ok ? 1 : 0); noter('carriere:' + l, ok); } st.epingler([]); st.lettres(c); pl.remove(); refaireHaies(); surTape = null; suite(!f, f ? (f > 1 ? `${f} barres !` : 'Barre !') : 'Passé !', 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', pan); } }, 'Vérifier');
+    const poses = [], num = p => { const e = st.pins().find(x => x.pied === p); $('.plaque', e.el).textContent = `${p} ${i + 1}`; e.el.classList.add('juste'); }; if (dep) { colore(dep, '#ffd02e'); num(dep); poses.push(dep); i = 1; reste = [...temps[1]]; }
+    // Ne jamais lancer l'animation ou créditer un autre parcours après « Quitter ».
+    const apresPose = (ms, suitePose) => {
+      surTape = null;
+      setTimeout(() => {
+        if (pan.isConnected && run?.qs[run.i] === q) suitePose();
+      }, ms);
+    };
+    surTape = (x, y) => { const h = st.toucher(x, y); if (!h?.pied || poses.includes(h.pied)) return; if (!reste) { if (temps[1].includes(h.pied)) temps = [temps[1], temps[0]]; reste = [...temps[0]]; } if (reste.includes(h.pied)) { colore(h.pied, '#ffd02e'); num(h.pied); poses.push(h.pied); reste = reste.filter(p => p !== h.pied); if (!reste.length) { i++; if (i >= temps.length) { apresPose(350, () => { st.allure(a, .42); repondre(q, true, null, a.def, pan, 4200); }); return; } reste = [...temps[i]]; } } else { colore(h.pied, '#f0574c'); apresPose(500, () => { st.eteindre(); st.allure(a, .32); repondre(q, false, `${h.pied[0] === 'A' ? 'L\'' : 'Le '}${PIEDS[h.pied]} ne vient pas là`, solution(q) + '.', pan); }); } }; },
+  async placer(q, vue, pan) { const a = q.a, os = a === 'squelette';
+    pan.append(titreQ('Replace les plaques', os ? 'Choisis un os, puis touche son numéro. Retouche-le pour corriger.' : 'Choisis une plaque, puis touche son numéro. Tu peux aussi la faire glisser.'));
+    const pl = el('div', { class: os ? 'plateau planche-os' : 'plateau' });
+    // Mesurer avec le plateau à sa taille finale avant de répartir les repères.
+    if (os) {
+      pan.classList.add('quiz-os');
+      pl.append(...Array.from({ length: 6 }, () => el('span')));
+      pan.append(pl);
+    }
+    if (!await montrer(vue, AT[a].s, { vue: false })) return;
+    const n = niveau(a), l = parts(a, n).filter(p => !['anterieur', 'posterieur', 'fer', 'clous', 'gouttiere', ...DETAIL_BRIDE].includes(p.id));
+    const vs = a === 'cheval' ? (n < 2 ? ['ensemble', 'ensemble', 'tete'] : n < 3 ? ['ensemble', 'tete', 'membres'] : ['ensemble', 'tete', 'ant', 'post', 'membres']) : a === 'pied' ? ['dessous'] : a === 'selle' && n >= 3 ? ['eclate', 'ensemble'] : a === 'squelette' ? ['ensemble', 'ant', 'post', 'pied'] : a === 'bride' ? ['bouche'] : ['ensemble']; let v = q.bis && vs.length > 1 ? melange(vs.slice(1))[0] : vs[0];
+    if (a === 'selle') st.eclater(v === 'eclate' ? 1 : 0);
+    if (a === 'obstacles') champ(l[Math.floor(Math.random() * l.length)]);
+    else st.voir(v, 0);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    if (!vue.isConnected || run?.qs[run.i] !== q) return;
+    const bons = tirer(l.map(p => a + ':' + p.id), l.length).map(i => P_(a, i.slice(a.length + 1)));
+    function repartir() {
+      const [W, H] = st.taille, rect = st.cv.getBoundingClientRect(), candidats = [], sel = [];
+      for (const p of bons) {
+        if (a === 'obstacles' && !st.M[p.id][0].visible) continue;
+        if (a === 'cheval' && v !== 'ensemble' && ['tete', 'encolure'].includes(p.id)) continue;
+        const e = st.ecran(p);
+        if (!e || e.f < .12 || e.x < 23 || e.y < 23 || e.x > W - 23 || e.y > H - 23) continue;
+        // Si un autre os cache ce point, le numéro serait trompeur.
+        if (os && st.toucher(rect.left + e.x, rect.top + e.y, true)?.piece !== p.id) continue;
+        candidats.push({ p, x: e.x, y: e.y });
+      }
+      for (const min of os ? [64, 51, 42] : [58, 44, 34]) for (const c of candidats) {
+        if (sel.length >= q.n) break;
+        if (sel.every(s => Math.hypot(s.x - c.x, s.y - c.y) > min &&
+          !(s.p.z && c.p.z && s.p.z.some(z => c.p.z.includes(z))))) sel.push(c);
+      }
+      return sel.sort((s, t) => s.x - t.x);
+    }
+    let sel = repartir();
+    if (os && sel.length < q.n && v !== 'ensemble') {
+      v = 'ensemble'; st.voir(v, 0); st.cam.updateMatrixWorld();
+      sel = repartir();
+    }
+    // Aucune bonne réponse fictive si l'écran ne peut contenir cinq repères.
+    if (!sel.length) {
+      pl.replaceChildren(bouton('Réessayer', parcours));
+      pan.append(pl); return;
+    }
+    if (q.n !== sel.length) { q.n = sel.length; actualiserQuiz(); }
+    let act = null;
+    const mis = {}, pins = sel.map((s, i) => {
+      const r = el('button', { class: 'rond', 'aria-label': 'Repère ' + (i + 1), onclick: () => viser(i) }, el('i', {}, i + 1));
+      return { part: s.p, el: el('div', { class: 'pin' }, r), r };
+    });
+    st.epingler(pins);
+    if (os) {
+      vue.classList.add('reperes-os');
+      const reset = el('button', { class: 'recentrer', hidden: true, onclick() {
+        st.voir(v, 0); reset.hidden = true;
+      } }, 'Recentrer');
+      vue.append(reset);
+      const montrerReset = () => { reset.hidden = false; };
+      // La vue est détruite à chaque changement de question.
+      vue.addEventListener('pointermove', e => { if (e.buttons && e.target === st.cv) montrerReset(); });
+      vue.addEventListener('wheel', montrerReset, { passive: true });
+    }
+    const val = el('button', { class: 'btn', hidden: !os, onclick: verifier }, 'Vérifier');
+    const plaques = melange(sel).map(s => {
+      const b = el('button', { class: 'plaque', 'aria-pressed': 'false', 'data-p': s.p.id }, maj1(s.p.nom));
+      glisser(b, s.p.id); return b;
+    });
+    pl.replaceChildren(...plaques, val); pan.append(pl);
+    function dessine() {
+      pins.forEach((k, i) => {
+        const id = mis[i];
+        if (os) {
+          // Un chiffre reste lisible là où deux noms longs se chevaucheraient.
+          k.el.classList.toggle('attribue', !!id);
+          k.r.setAttribute('aria-label', 'Repère ' + (i + 1) + (id ? ', ' + P_(a, id).nom : ''));
+        } else {
+          k.el.replaceChildren(id ? el('button', { class: 'plaque', onclick: () => { delete mis[i]; dessine(); } }, maj1(P_(a, id).nom)) : k.r);
+        }
+        k.el.classList.toggle('vise', !!act && !id);
+      });
+      plaques.forEach(b => {
+        const place = Object.keys(mis).find(i => mis[i] === b.dataset.p);
+        if (os) {
+          if (place != null) b.dataset.numero = +place + 1;
+          else delete b.dataset.numero;
+          b.setAttribute('aria-label', b.textContent + (place != null ? ', repère ' + (+place + 1) + ', retirer' : ''));
+        } else b.style.visibility = place != null ? 'hidden' : '';
+        b.setAttribute('aria-pressed', b.dataset.p === act);
+      });
+      val.disabled = Object.keys(mis).length < sel.length;
+      val.hidden = !os && val.disabled;
+      st.maj();
+    }
+    function viser(i) {
+      if (act) { mis[i] = act; act = null; }
+      else if (os) delete mis[i];
+      dessine();
+    }
+    function glisser(b, id) {
+      let g = null, x0, y0;
+      function choisirPlaque() {
+        const place = Object.keys(mis).find(i => mis[i] === id);
+        if (place != null) { delete mis[place]; act = null; }
+        else act = act === id ? null : id;
+        dessine();
+      }
+      b.onpointerdown = e => {
+        if (!e.isPrimary || e.button !== 0) return;
+        x0 = e.clientX; y0 = e.clientY;
+        b.setPointerCapture(e.pointerId);
+        choisirPlaque();
+      };
+      b.onpointermove = e => {
+        if (!b.hasPointerCapture(e.pointerId)) return;
+        if (!g && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) {
+          g = b.cloneNode(true); g.classList.add('fantome'); g.removeAttribute('aria-pressed');
+          document.body.append(g); act = id; dessine();
+        }
+        if (g) { g.style.left = e.clientX + 'px'; g.style.top = e.clientY + 'px'; }
+      };
+      b.onpointercancel = () => { g?.remove(); g = null; act = null; dessine(); };
+      b.onpointerup = e => {
+        if (!g || !e.isPrimary) return;
+        g.remove(); g = null;
+        const r = st.cv.getBoundingClientRect();
+        let bi = -1, bd = 44;
+        pins.forEach((k, i) => {
+          const d = Math.hypot(k.x - (e.clientX - r.left), k.y - (e.clientY - r.top));
+          if (d < bd && !mis[i]) { bd = d; bi = i; }
+        });
+        if (bi >= 0) { act = id; viser(bi); }
+        else { act = null; dessine(); }
+      };
+      b.onclick = e => { if (!e.detail) choisirPlaque(); };
+    }
+    function verifier() {
+      let f = 0;
+      pins.forEach((k, i) => {
+        const p = sel[i].p, ok = mis[i] === p.id;
+        if (!ok) { f++; run.err.push({ q: qTrouver(a, p.id), titre: enonce({ ...q, e: p.id }), rep: p.def }); }
+        run.res.push(ok ? 1 : 0);
+        noter(a + ':' + p.id, ok);
+        if (os) {
+          k.r.disabled = true;
+          k.r.setAttribute('aria-label', 'Repère ' + (i + 1) + ', ' + p.nom);
+          k.el.classList.remove('attribue');
+        } else k.el.replaceChildren(el('span', { class: 'plaque' }, maj1(p.nom)));
+        k.el.classList.add(ok ? 'juste' : 'faux');
+      });
+      pl.remove(); actualiserQuiz(); st.maj();
+      if (os) {
+        st.voir(v, 0);
+        pan.replaceChildren(el('ol', { class: 'solution-os' }, sel.map(({ p }, i) =>
+          el('li', { class: mis[i] === p.id ? 'juste' : 'faux' }, maj1(p.nom)))));
+      }
+      suite(!f, f ? (f > 1 ? f + ' erreurs' : 'À revoir') : 'Bravo !',
+        f ? os ? 'Les bonnes réponses sont indiquées. En rouge, les os à revoir.' : 'En rouge, les plaques que tu avais mal placées. Elles sont maintenant à leur place.' : 'Toutes les plaques sont au bon endroit.', pan);
+    }
+    dessine();
+  },
+  async lettres(q, vue, pan) { pan.append(titreQ('Replace les huit lettres', 'Choisis une lettre, puis touche son panneau. L\'entrée est en bas.')); if (!await montrer(vue, 'carriere')) return; const vide = {}; for (const l in LETTRES) vide[l] = false; st.lettres(vide); let act = null; const mis = {}, pl = el('div', { class: 'plateau' }), val = el('button', { class: 'btn', hidden: true, onclick() { let f = 0; const c = {}; for (const l in LETTRES) { const ok = mis[l] === l; if (!ok) { f++; run.err.push({ q: qLettre(l), titre: 'Placer la lettre ' + l, rep: solution({ k: 'lettre' }) }); } c[l] = ok ? '#ffd02e' : '#ff8d84'; run.res.push(ok ? 1 : 0); noter('carriere:' + l, ok); } st.epingler([]); st.lettres(c); pl.remove(); actualiserQuiz(); surTape = null; suite(!f, f ? (f > 1 ? `${f} erreurs` : 'À revoir') : 'Bravo !', 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', pan); } }, 'Vérifier');
     const bs = melange(Object.keys(LETTRES)).map(l => el('button', { class: 'plaque', style: 'min-width:48px', 'aria-pressed': false, 'data-l': l, onclick() { act = act === l ? null : l; d(); } }, l)); const d = () => { bs.forEach(b => { b.style.visibility = Object.values(mis).includes(b.dataset.l) ? 'hidden' : ''; b.setAttribute('aria-pressed', b.dataset.l === act); }); st.epingler(Object.keys(mis).map(k => ({ lettre: k, el: el('div', { class: 'pin' }, el('button', { class: 'plaque', style: 'min-width:38px;font-size:19px', onclick() { delete mis[k]; d(); } }, mis[k])) }))); val.hidden = Object.keys(mis).length < 8; }; pl.append(...bs, val); pan.append(pl); surTape = (x, y) => { const h = st.toucher(x, y); if (h?.lettre && act) { mis[h.lettre] = act; act = null; d(); } }; },
   async equiper(q, vue, pan) { const l = q.l.map(i => EQUIPER.find(e => e.id === i)), mis = new Set(), rates = new Set(); let act = null; const info = el('p', { 'aria-live': 'polite' }, 'Choisis un équipement, puis touche l\'endroit où il va. L\'ordre compte.'), pl = el('div', { class: 'plateau' }); pan.append(titreQ('Équipe le cheval'), info, pl); if (!await montrer(vue, 'equiper')) return; vue.append(el('div', { class: 'outils' }, [['ensemble', 'Entier'], ['tete', 'Tête'], ['membres', 'Membres']].map(([v, t]) => el('button', { onclick: () => st.voir(v) }, t)))); const bs = melange(l).map(e => el('button', { class: 'plaque', 'aria-pressed': false, 'data-e': e.id, onclick() { act = act === e.id ? null : e.id; d(); } }, maj1(e.nom))), d = () => bs.forEach(b => { b.style.visibility = mis.has(b.dataset.e) ? 'hidden' : ''; b.setAttribute('aria-pressed', b.dataset.e === act); }); pl.append(...bs);
-    const grp = { licol: 'licol', filet: 'filet', selle: ['panneau', 'faux-quartier', 'taquet', 'sanglons', 'quartier', 'couteau', 'petit-quartier', 'siege', 'etriviere', 'etrier', 'plancher'] }, vis = (n, b) => { const g = grp[n]; if (typeof g === 'string') st.gr[g].children.forEach(m => m.visible = b); else (g || [n]).forEach(x => (st.M[x] || []).forEach(m => m.visible = b)); }, rate = (e, t) => { if (!rates.has(e.id)) rates.add(e.id); info.replaceChildren(el('b', { style: 'color:var(--rouge)' }, 'Barre ! '), t); };
-    surTape = (x, y) => { if (!act) { info.textContent = 'Choisis d\'abord un équipement dans la liste.'; return; } const e = l.find(q => q.id === act), h = st.toucher(x, y); if (!h) return; const cible = { id: 'eq-' + e.id, z: e.z }, b = st.cv.getBoundingClientRect(), ok = e.z.includes(h.zone) || e.z.some(z => { const s = st.ecran({ id: 'z-' + z, z: [z] }); return s && s.f > 0 && Math.hypot(s.x - x + b.left, s.y - y + b.top) < 24; }); if (!ok) { const o = nommer('cheval', h, 7); st.eteindre(); if (o) st.allumer(o, 'hb'); return rate(e, `${maj1(e.nom)} ne se met pas là${o ? ` : c'est ${o.nom}` : ''}. Essaie encore.`); } const avant = e.id === 'filet' ? 'sangle' : e.apres; if (avant && !mis.has(avant)) { const v = EQUIPER.find(z => z.id === avant); return rate(e, `Avant, il faut ${v.nom}.`); }
-      st.eteindre(); mis.add(e.id); act = null; e.show.forEach(n => vis(n, true)); if (e.hide) e.hide.forEach(n => vis(n, false)); st.maj(); st.R3.shadowMap.needsUpdate = true; const bon = !rates.has(e.id); run.res.push(bon ? 1 : 0); noter('equiper:' + e.id, bon); if (!bon) run.err.push({ q, titre: maj1(e.nom), rep: `Se place ${e.ou}. ${e.def}` }); refaireHaies(); info.replaceChildren(el('b', {}, `${maj1(e.nom)}, ${e.ou}. `), e.def); d(); if (mis.size === l.length) { surTape = null; pl.remove(); info.remove(); suite(!rates.size, rates.size ? null : 'Prêt à monter !', 'Dernier contrôle : la sangle, puis les étriers à ta longueur.', pan); } }; }
+    const grp = { licol: 'licol', filet: 'filet', selle: ['panneau', 'faux-quartier', 'taquet', 'sanglons', 'quartier', 'couteau', 'petit-quartier', 'siege', 'etriviere', 'etrier', 'plancher'] }, vis = (n, b) => { const g = grp[n]; if (typeof g === 'string') st.gr[g].children.forEach(m => m.visible = b); else (g || [n]).forEach(x => (st.M[x] || []).forEach(m => m.visible = b)); }, rate = (e, t) => { if (!rates.has(e.id)) rates.add(e.id); info.replaceChildren(el('b', { style: 'color:var(--rouge)' }, 'À revoir. '), t); };
+    surTape = (x, y) => { if (!act) { info.textContent = 'Choisis d\'abord un équipement dans la liste.'; return; } const e = l.find(q => q.id === act), h = st.toucher(x, y); if (!h) return; const b = st.cv.getBoundingClientRect(), ok = e.z.includes(h.zone) || e.z.some(z => { const s = st.ecran({ id: 'z-' + z, z: [z] }); return s && s.f > 0 && Math.hypot(s.x - x + b.left, s.y - y + b.top) < 24; }); if (!ok) { const o = nommer('cheval', h, 7); st.eteindre(); if (o) st.allumer(o, 'hb'); return rate(e, `${maj1(e.nom)} ne se met pas là${o ? ` : c'est ${o.nom}` : ''}. Essaie encore.`); } // Le filet se pose en dernier. Cela évite de remettre un licol sur le filet.
+      const avant = e.id === 'filet'
+        ? l.find(z => z !== e && !mis.has(z.id))
+        : l.find(z => z.id === e.apres && !mis.has(z.id));
+      if (avant) return rate(e, 'Avant, il faut ' + avant.nom + '.');
+      st.eteindre(); mis.add(e.id); act = null; e.show.forEach(n => vis(n, true)); if (e.hide) e.hide.forEach(n => vis(n, false)); st.maj(); if (st.R3) st.R3.shadowMap.needsUpdate = true; const bon = !rates.has(e.id); run.res.push(bon ? 1 : 0); noter('equiper:' + e.id, bon); if (!bon) run.err.push({ q, titre: maj1(e.nom), rep: `Se place ${e.ou}. ${e.def}` }); actualiserQuiz(); info.replaceChildren(el('b', {}, `${maj1(e.nom)}, ${e.ou}. `), e.def); d(); if (mis.size === l.length) { surTape = null; pl.remove(); info.remove(); suite(!rates.size, rates.size ? null : 'Prêt à monter !', 'Dernier contrôle : la sangle, puis les étriers à ta longueur.', pan); } }; }
 };
-// ---------- fin de parcours
-const flot = c => `<svg class="flot" viewBox="0 0 150 190" role="img" aria-label="Un flot de concours"><path d="M56 96l-22 84 24-12 14 20 14-88zM94 96l22 84-24-12-14 20-14-88z" fill="${c}"/><path d="M62 100l-14 70 12-6 12-62zM88 100l14 70-12-6-12-62z" fill="#fff" opacity=".35"/>${Array.from({ length: 18 }, (_, i) => `<path d="M75 66L${(75 + 62 * Math.cos(i * Math.PI / 9)).toFixed(1)} ${(66 + 62 * Math.sin(i * Math.PI / 9)).toFixed(1)}A62 62 0 0 1 ${(75 + 62 * Math.cos((i + 1) * Math.PI / 9)).toFixed(1)} ${(66 + 62 * Math.sin((i + 1) * Math.PI / 9)).toFixed(1)}z" fill="${i % 2 ? c : '#fff'}"/>`).join('')}<circle cx="75" cy="66" r="62" fill="none" stroke="#14224a" stroke-opacity=".15" stroke-width="2"/><circle cx="75" cy="66" r="38" fill="#fff" stroke="${c}" stroke-width="5"/><path d="M75 40v8M69 40h12M75 48c-12 0-17 11-17 22 0 6 1.500 10 3 13M75 48c12 0 17 11 17 22 0 6-1.500 10-3 13" fill="none" stroke="#14224a" stroke-width="4.500" stroke-linecap="round"/><rect x="56" y="81" width="38" height="7" rx="3" fill="#14224a"/></svg>`;
 const bouton = (t, f, clair) => el('button', { class: 'btn' + (clair ? ' clair' : ''), onclick: f }, t);
-// partage du système, sinon copie du message ; l'adresse est celle du jeu public
-const defier = texte => bouton('Défier quelqu\'un', async e => { const b = e.currentTarget, url = $('meta[property="og:url"]').content; if (navigator.share) try { return await navigator.share({ title: 'PasseTonGalopDabord', text: texte, url }); } catch (x) { if (x.name === 'AbortError') return; } try { await navigator.clipboard.writeText(texte + ' ' + url); b.textContent = 'Message copié'; } catch { } }, true);
-function bilan() { touches = null; const r = run, t = total(r), f = r.res.filter(x => !x).length, b = t - f, n = r.niv, m = page('fin'); const best = etat.best[r.cle], deja = r.exam && valide(n); if (best == null || f < best) { etat.best[r.cle] = f; sauver(); }
-  const recu = r.exam && b >= ADMIS, manque = ADMIS - b, robe = r.exam && ROBES.find(x => x.id === RECOMPENSE[n]);
-  const titre = recu ? `Galop ${n} validé !` : r.exam ? `${b} sur ${t}` : f ? `${f * 4} points` : 'Sans-faute !';
-  const sous = recu ? `${b} sur ${t}. ${deja ? 'Toujours au niveau.' : `Son parcours d'obstacles est ouvert, et ton cheval gagne une robe : ${robe.nom}.`}` : r.exam ? `Il te manque ${manque} bonne${manque > 1 ? 's' : ''} réponse${manque > 1 ? 's' : ''}. ${deja ? 'Ton Galop reste validé.' : 'Passe ton Galop d\'abord, le parcours t\'attend.'}` : f ? `${f} barre${f > 1 ? 's' : ''} tombée${f > 1 ? 's' : ''} sur ${t} obstacles, à quatre points chacune.` : `${t} obstacles, aucune barre tombée.`;
-  if (recu || (!r.exam && !f)) m.append(el('div', { html: flot(etat.tapis) })); m.append(el('h1', { tabIndex: -1 }, titre), el('p', { style: 'font-size:18px' }, sous)); if (best != null && !r.exam && best <= f) m.append(el('p', { style: 'color:var(--doux)' }, `Ton meilleur parcours ici : ${best * 4} point${best ? 's' : ''}.`));
-  const act = el('div', { class: 'actions' }), refaire = r.err.map(e => e.q).filter(q => !['equiper', 'placer'].includes(q.k)), pret = /^mixte/.test(r.cle) && f < 3 && !valide(n);
-  if (recu) act.append(bouton('Sauter le parcours', () => aller('saut-' + n))); if (pret) act.append(bouton(`Passer l'examen du Galop ${n}`, () => passer(n)));
-  if (refaire.length) act.append(bouton(`Reprendre ${refaire.length > 1 ? 'mes ' + refaire.length + ' barres' : 'ma barre'}`, () => lancer(refaire, 'Reprise des barres', r.retour, r.cle + ':reprise'), recu || pret));
-  act.append(bouton(r.exam ? 'Repasser l\'examen' : 'Nouveau parcours', () => { const [a, k] = (r.cle || '').split(':'), n = +(/\d+$/.exec(r.cle) || [etat.niv])[0]; const qs = r.exam ? examen(n) : r.cle?.startsWith('mixte') ? parcoursMixte(n) : r.cle?.startsWith('theorie') ? theorie(n, 10) : r.cle?.startsWith('oral') ? oraux(n, 5) : r.cle?.startsWith('trois') ? trois(n, 10) : AT[a] && k !== 'reprise' ? serie(a, k || 'equiper') : r.qs; lancer(qs, r.titre, r.retour, r.cle, r.exam); }, refaire.length || recu || pret));
-  if (recu) act.append(defier(`J'ai validé mon Galop ${n} sur PasseTonGalopDabord, ${b} sur ${t}. À toi !`)); act.append(bouton(r.retour === 'accueil' ? 'Retour à l\'accueil' : r.retour.startsWith('galop') ? 'Retour au Galop' : 'Retour à l\'atelier', () => { run = null; aller(r.retour === 'equiper' ? 'ateliers' : r.retour); }, true)); m.append(act);
-  if (r.err.length) m.append(el('ul', {}, r.err.map(e => el('li', {}, el('b', {}, e.titre), el('small', {}, e.rep))))); $('h1', m).focus({ preventScroll: true }); }
-
-// ====================================================================== SAUTER
-// bruitages fabriqués sur place : sabots, barres, cloche
-const bruit = (() => { let a = null, souffle = null; const pret = () => { if (!etat.son) return null; try { if (!a) { a = new (window.AudioContext || webkitAudioContext)(); const n = a.sampleRate * .4; souffle = a.createBuffer(1, n, a.sampleRate); const d = souffle.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; } if (a.state === 'suspended') a.resume(); return a; } catch { return null; } };
-  const note = (type, f0, f1, t, duree, vol) => { const o = a.createOscillator(), g = a.createGain(), d = a.currentTime + t; o.type = type; o.frequency.setValueAtTime(f0, d); o.frequency.exponentialRampToValueAtTime(f1, d + duree); g.gain.setValueAtTime(vol, d); g.gain.exponentialRampToValueAtTime(.001, d + duree); o.connect(g).connect(a.destination); o.start(d); o.stop(d + duree + .02); };
-  const grain = (type, f, t, duree, vol) => { const s = a.createBufferSource(), b = a.createBiquadFilter(), g = a.createGain(), d = a.currentTime + t; s.buffer = souffle; b.type = type; b.frequency.value = f; g.gain.setValueAtTime(vol, d); g.gain.exponentialRampToValueAtTime(.001, d + duree); s.connect(b).connect(g).connect(a.destination); s.start(d, Math.random() * .1); s.stop(d + duree + .02); };
-  return { pret, sabot(i) { if (!pret()) return; note('sine', [118, 128, 104][i] || 118, 46, 0, .10, .34); grain('lowpass', 620, 0, .07, .16); }, recu() { if (!pret()) return; note('sine', 96, 38, 0, .17, .5); grain('lowpass', 520, 0, .14, .30); }, barre() { if (!pret()) return; [[0, 560], [.13, 430], [.31, 500]].forEach(([t, f], i) => { note('triangle', f, f * .7, t, .09, .34 - i * .09); grain('bandpass', 1900, t, .05, .22 - i * .05); }); },
-    cloche() { if (!pret()) return; for (const t of [0, .28]) [[1318, .22], [2640, .10], [3955, .05]].forEach(([f, v]) => note('sine', f, f * .998, t, 1.1, v)); }, bien() { if (!pret()) return; note('sine', 880, 884, 0, .16, .12); note('sine', 1318, 1322, .09, .26, .12); }, refus() { if (!pret()) return; grain('lowpass', 900, 0, .34, .34); note('sawtooth', 190, 120, .06, .30, .05); } }; })();
-const nomObs = o => { const x = OBSTACLES.find(p => p.id === 'ob-' + o.nom || p.id === 'cx-' + o.nom); return x ? x.nom : ''; };
-let toucheSaut = null; addEventListener('keydown', e => { if (toucheSaut && ['Space', 'ArrowUp', 'Enter'].includes(e.code) && !e.repeat && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); toucheSaut(); } });
-addEventListener('pointerup', () => { if (toucheSaut) bruit.pret(); }); // iOS n'ouvre le son qu'au relâchement du doigt
-async function sauter(n) { touches = null; run = null; const libre = !n || valide(n), m = page('course'), vue = el('div', { class: 'vue' }), res = []; const quitter = () => aller(n ? 'galop-' + n : 'accueil');
-  const muet = el('button', { class: 'ico', 'aria-pressed': !etat.son, 'aria-label': 'Couper le son', html: ico(etat.son ? 'son' : 'muet'), onclick() { etat.son = !etat.son; sauver(); this.innerHTML = ico(etat.son ? 'son' : 'muet'); this.setAttribute('aria-pressed', !etat.son); } });
-  const T = COURSES[n].l.length, pts = el('b', { class: 'points' }, '0 point'), rangee = el('div', { class: 'rangee' }, haies(res, T)), tete = el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Quitter le parcours', onclick: quitter, html: ico('fermer') }), libre ? rangee : el('span', { style: 'margin-right:auto' }), libre && pts, muet);
-  const cri = el('div', { class: 'cri', 'aria-live': 'assertive' }), bas = el('div', { class: 'annonce', 'aria-live': 'polite' }), eclair = el('div', { class: 'eclair' }); let tm = 0; const crier = (t, cl = '', ms = 1100) => { clearTimeout(tm); cri.replaceChildren(el('span', { class: 'plaque ' + cl }, t)); if (ms) tm = setTimeout(() => cri.replaceChildren(), ms); }, dire = t => bas.replaceChildren(t ? el('span', { class: 'plaque' }, t) : '');
-  m.append(vue, tete, cri, bas, eclair); if (!libre) { const c = el('div', { class: 'verrou' }, el('h1', { tabIndex: -1 }, `Passe ton Galop\u00a0${n} d'abord\u00a0!`), el('p', {}, noteDe(n) == null ? 'Ce parcours s\'ouvre avec 16 bonnes réponses sur 20 à l\'examen.' : `Ton meilleur examen : ${noteDe(n)} sur 20. Il en faut 16.`), el('div', { class: 'actions' }, bouton('Passer l\'examen', () => passer(n, 'galop-' + n)), bouton('S\'entraîner', () => entrainer(n), true), bouton('Juste un échauffement', () => aller('saut-0'), true))); m.append(c); $('h1', c).focus({ preventScroll: true }); }
-  if (!await montrer(vue, 'saut', { vue: false, dec: innerWidth < 900 ? [0, libre ? -.07 : 0] : [libre ? 0 : -.17, 0] })) return; const S = st.saut, compte = c => { const p = c.barres * 4 + c.refus * (c.K.cross ? 20 : 4); pts.textContent = p + (p > 1 ? ' points' : ' point'); }, rang = () => rangee.replaceChildren(haies(res, T)), annoncer = () => { const c = S.c, o = c?.obs[c.i]; dire(o ? `${c.i + 1}. ${maj1(nomObs(o))}` : 'Arrivée'); };
-  if (!libre) { S.course(n); S.cadrer(1); setTimeout(() => m.isConnected && S.non(), 500); return; }
-  S.course(n, { sur: { depart() { bruit.cloche(); cri.replaceChildren(); annoncer(); if (n < 5) crier(n ? 'Saute quand il entre dans la zone bleue' : 'Touche l\'écran quand il entre dans la zone bleue', 'aide', 4200); else crier('Plus de zone au sol : à toi de trouver la foulée', 'aide', 3600); },
-    appel() { }, recu() { bruit.recu(); annoncer(); }, passe(o, parfait, c) { res.push(o.rate ? 0 : 1); rang(); if (parfait) bruit.bien(); crier(parfait ? 'Parfait !' : 'Passé !', parfait ? 'juste' : '', 850); }, barre(o, c) { res.push(0); rang(); compte(c); bruit.barre(); crier('Barre ! 4 points', 'faux'); },
-    refus(o, c) { o.rate = true; compte(c); bruit.refus(); crier(c.refus > 2 ? 'Troisième refus : éliminé' : `Refus ! ${c.K.cross ? 20 : 4} points`, 'faux', 1500); }, reprise() { eclair.classList.remove('va'); void eclair.offsetWidth; eclair.classList.add('va'); crier('On y retourne', '', 900); }, fin(r) { if (m.isConnected) bilanSaut(r); } } });
-  crier('Touche l\'écran pour partir', 'aide', 0); st.battre.length = 0; st.battre.push(i => { if (S.c && !S.c.saut && S.c.etat !== 'refus') bruit.sabot(i); }); const agir = () => { if (!m.isConnected) return; bruit.pret(); S.appel(); }; vue.addEventListener('pointerdown', e => { e.preventDefault(); agir(); }); toucheSaut = agir; }
-function bilanSaut(r) { toucheSaut = null; st.battre.length = 0; const n = r.n, m = page('fin'), cle = 'saut' + n, prec = etat.best[cle], mieux = !r.elimine && (prec == null || r.points < prec); if (mieux) etat.best[cle] = r.points; if (!r.elimine && r.parfaits > (etat.parfaits[n] || 0)) etat.parfaits[n] = r.parfaits; sauver();
-  const suivant = nivs.find(x => !valide(x)), det = [r.barres && `${r.barres} barre${r.barres > 1 ? 's' : ''}`, r.refus && `${r.refus} refus`].filter(Boolean).join(' et '), titre = r.elimine ? 'Éliminé' : r.points ? `${r.points} points` : 'Sans-faute !';
-  if (!r.elimine && !r.points) m.append(el('div', { html: flot(etat.tapis) })); m.append(el('h1', { tabIndex: -1 }, titre), el('p', { style: 'font-size:18px' }, r.elimine ? 'Trois refus, la cloche sonne. Regarde bien la distance, et repars.' : `${r.points ? maj1(det) + ' sur' : 'Aucune barre sur'} ${r.total} obstacles. ${r.parfaits ? `${r.parfaits} abord${r.parfaits > 1 ? 's' : ''} parfait${r.parfaits > 1 ? 's' : ''}.` : COURSES[n].nu ? 'Il te reste à trouver la foulée juste.' : 'Vise le trait blanc pour un abord parfait.'}`));
-  if (prec != null && !mieux) m.append(el('p', { style: 'color:var(--doux)' }, `Ton record ici : ${prec ? prec + ' points' : 'sans-faute'}.`)); const act = el('div', { class: 'actions' }, bouton('Recommencer', () => sauter(n))); if (suivant) act.append(bouton(`Préparer le Galop ${suivant}`, () => entrainer(suivant), true)); if (!r.elimine && n) act.append(defier(`${r.points ? `J'ai fini le parcours du Galop ${n} avec ${r.points} points` : `J'ai fait un sans-faute sur le parcours du Galop ${n}`} dans PasseTonGalopDabord. À toi !`));
-  act.append(bouton(n ? 'Retour au Galop ' + n : 'Retour à l\'accueil', () => aller(n ? 'galop-' + n : 'accueil'), true)); m.append(act); $('h1', m).focus({ preventScroll: true }); }
 
 // ====================================================================== PAGE D'UN GALOP
 const RESUME = { 1: 'Le cheval, la selle, le filet, le licol, les robes de base et la sécurité.', 2: 'Les membres, le pansage, les figures, les logements et l\'alimentation.', 3: 'Le détail du corps, le sabot, les marques, le pas et le trot.', 4: 'Le galop, la santé, l\'identification et les protections.', 5: 'Le squelette, l\'apprentissage, la digestion et la cession à la jambe.', 6: 'Le pied et la ferrure, les maladies, les allures et le cross.', 7: 'L\'épaule en dedans, la bride, les aplombs et le rationnement.' };
@@ -1495,16 +2358,758 @@ const PROG = { 1: [['Principales parties du cheval', 'cheval'], ['Parties de la 
   5: [['Cession à la jambe', 'pistes'], ['Principales parties du squelette', 'squelette'], ['Principaux groupes musculaires', 'muscles'], ['Obstacles de CSO', 'obstacles'], ['Principaux mors de filet', 'mors'], ['Lettres de la carrière', 'carriere'], ['Belle-face, ladre, types de pie', 'robes'], ['Bandes de repos', 'protections'], ['Transitions : qualités et défauts', 'q'], ['Habituation, renforcements, punition', 'q'], ['Digestion', 'q'], ['Numéro SIRE, puce, listes de concours', 'q']],
   6: [['Le pied et la ferrure en détail', 'pied'], ['Obstacles de cross', 'obstacles'], ['Matériel du travail monté : martingales, rênes allemandes', 'enrenements'], ['Mécanisme du reculer, allures défectueuses', 'allures'], ['Mise sur la main, impulsion, galop à faux', 'q'], ['Critères de jugement et notes d\'ensemble', 'q'], ['Principales maladies', 'q'], ['Travail du maréchal-ferrant', 'q'], ['Reproduction, de la saillie au sevrage', 'q'], ['Besoins alimentaires et état corporel', 'q']],
   7: [['Épaule en dedans et rectitude', 'pistes'], ['Principaux défauts d\'aplomb', 'aplombs'], ['Rôle, effets et réglage de la bride', 'bride'], ['Matériel de longe et enrênements', 'enrenements'], ['Bandes de travail', 'protections'], ['Rationnement et aliments du commerce', 'q'], ['Effets du transport', 'q'], ['Lecture d\'un livret', 'q']] };
-function galop(n) { const m = page('page'), i = idsGalop(n), k = acquis(i), a3 = pile3D(n).length > 2; m.append(barre('', () => aller('galops')), el('div', { class: 'tete' }, el('span', { class: 'dossard' }, n), el('div', {}, el('h1', { tabIndex: -1 }, 'Galop ' + n), el('p', { style: 'margin:6px 0 10px' }, `${valide(n) ? `Validé, ${noteDe(n)} sur 20. ` : noteDe(n) != null ? `Examen : ${noteDe(n)} sur 20, il en faut 16. ` : ''}${k} notions acquises sur ${i.length}`), el('div', { html: perche(k, i.length) }))));
-  m.append(el('div', { class: 'actions' }, a3 && el('button', { class: 'btn', onclick: () => { etat.niv = n; sauver(); lancer(trois(n, 10), 'Galop ' + n, 'galop-' + n, 'trois' + n); } }, 'Parcours en 3D'), el('button', { class: 'btn clair', onclick: () => { etat.niv = n; sauver(); lancer(theorie(n, 10), 'Théorie, Galop ' + n, 'galop-' + n, 'theorie' + n); } }, 'Questions de théorie'), n > 3 && el('button', { class: 'btn clair', onclick: () => { etat.niv = n; sauver(); lancer(oraux(n, 5), 'Oral, Galop ' + n, 'galop-' + n, 'oral' + n); } }, 'Questions d\'oral'), el('button', { class: 'btn' + (a3 ? ' clair' : ''), onclick: () => passer(n, 'galop-' + n) }, 'Passer l\'examen'), el('button', { class: 'btn' + (valide(n) ? '' : ' clair'), onclick: () => aller('saut-' + n), html: (valide(n) ? '' : ico('cadenas')) + 'Sauter le parcours' })));
-  m.append(el('h2', {}, 'Au programme'), el('ul', { class: 'prog' }, PROG[n].map(([t, a]) => el('li', {}, el('b', { style: 'font-weight:600' }, t), AT[a] ? el('a', { href: '#' + a, onclick() { etat.niv = n; sauver(); } }, AT[a].t) : el('span', {}, a === 'q' ? 'En questions' : 'Avec ton moniteur'))))); $('h1', m).focus({ preventScroll: true }); }
-
-// ====================================================================== NAVIGATION
 function aller(h, rem) { if (location.hash.slice(1) === h) return route(); if (rem) { history.replaceState(null, '', '#' + h); route(); } else location.hash = h; }
-async function accueil(anc) { app = null; touches = null; $('#app').hidden = true; $('#app').replaceChildren(); $('#accueil').hidden = false; peindreAccueil(); if (anc && $('#' + anc)) $('#' + anc).scrollIntoView(); else scrollTo(0, 0); const v = $('#vue-accueil'), r = v.getBoundingClientRect(), large = innerWidth >= 820; $$('.attente', v).forEach(x => x.remove()); if (await montrer(v, 'saut', { defile: true, vue: false, dec: large ? [.27, .03] : [0, .02] })) st.vitrine(); }
-function route() { const h = decodeURIComponent(location.hash.slice(1)); surTape = null; toucheSaut = null; if (st) st.battre.length = 0; $$('.fantome').forEach(x => x.remove()); if (AT[h]) return atelier(h); const g = /^galop-([1-7])$/.exec(h); if (g) return galop(+g[1]); const j = /^saut-([0-7])$/.exec(h); if (j) return sauter(+j[1]); if (h === 'parcours') return parcours(); run = null; accueil(['ateliers', 'galops', 'examen'].includes(h) ? h : null); }
-addEventListener('hashchange', route); route();
-
 // ---------- hors connexion : l'essentiel tout de suite, le reste des modèles une fois la page tranquille
 if ('serviceWorker' in navigator && isSecureContext && self === top) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => { const c = navigator.connection; if (!c?.saveData && c?.type !== 'cellular') setTimeout(() => r.active?.postMessage('tout'), 9000); }).catch(() => { });
+
+// Les leçons et les révisions utilisent les mêmes identifiants que les ateliers.
+// On peut changer de mode de réponse sans perdre l'historique de la notion.
+
+// Les deux premières leçons de robes doivent tenir aussi sur les appareils
+// qui ne peuvent pas rendre le pelage. Leur contenu reprend les fiches de ROBES.
+for (const q of [
+  [1, 'Robes', 'Que désigne la robe d’un cheval ?', 'La couleur de ses poils et de ses crins',
+    ['Son tapis de selle', 'La forme de ses oreilles', 'La longueur de sa queue'],
+    'Les crins de la crinière et de la queue sont des indices, tout comme les poils du corps.'],
+  [1, 'Robes', 'Corps, crins et bas des membres sont entièrement noirs. Quelle est cette robe ?', 'Noir',
+    ['Bai', 'Alezan', 'Gris'], 'Chez le bai, les crins et le bas des membres sont noirs, mais le corps est brun.'],
+  [1, 'Robes', 'Où regardes-tu pour comparer la couleur des crins à celle des poils ?', 'Sur la crinière et la queue',
+    ['Sur les sabots', 'Sur le ventre et les flancs', 'Sur les naseaux'], 'Le corps et les crins peuvent être de couleurs différentes.'],
+  [2, 'Robes', 'Quelle robe s’éclaircit souvent au fil des années ?', 'Le gris',
+    ['Le pie', 'Le bai', 'L’alezan'], 'Le poulain gris naît foncé. Des poils blancs se mêlent peu à peu aux poils colorés.'],
+  [2, 'Robes', 'De grandes plages blanches se détachent sur une robe baie. Comment la nommer ?', 'Pie bai',
+    ['Gris', 'Crème', 'Chocolat'], 'Une robe pie associe de grandes plages blanches à une couleur de base.'],
+  [2, 'Robes', 'Quelle robe porte de petites taches colorées et rondes sur fond clair ?', 'Tacheté',
+    ['Pie', 'Blanc', 'Bai'], 'Regarde la taille des taches. Le pie présente de grandes plages de couleur.'],
+  [2, 'Robes', 'Peau rose, yeux très clairs et crins blancs. À quelle robe cela fait-il penser ?', 'Crème',
+    ['Gris', 'Chocolat', 'Noir'], 'Chez un cheval crème, les yeux sont souvent bleus et les poils sont crème.'],
+  [2, 'Robes', 'Les poils paraissent blancs. Quel indice oriente vers un gris âgé ?', 'Une peau foncée sous les poils',
+    ['Des sabots ferrés', 'Une crinière longue', 'Une queue courte'], 'Regarde notamment la peau autour des naseaux. Le gris conserve une peau foncée.']
+]) {
+  q.id = 'q:' + hach(q[2]);
+  QCM.push(q);
+  QC[q.id] = q;
+}
+
+// Un geste à revoir isolément ne doit pas obliger à refaire toute la séquence
+// « Équiper le cheval ». Ses explications viennent du geste d'origine.
+for (const [id, question, reponse, autres] of [
+  ['licol', 'Quel équipement sert à attacher le cheval pour le pansage ?', 'Le licol',
+    ['Le filet', 'La selle', 'Le tapis']],
+  ['tapis', 'Que poses-tu sur le dos juste avant la selle ?', 'Le tapis',
+    ['La sangle', 'La longe', 'Les rênes']],
+  ['selle', 'Où la selle se place-t-elle par rapport au garrot ?', 'Juste derrière',
+    ['Directement dessus', 'Sur l’encolure, en avant', 'Sur la croupe']],
+  ['sangle', 'Que vérifies-tu à nouveau avant de te mettre en selle ?', 'Le serrage de la sangle',
+    ['La couleur de la selle', 'La longueur de la queue', 'Le sens du toupet']],
+  ['filet', 'Quand mets-tu le filet dans la séquence d’équipement de l’atelier ?', 'À la fin, une fois le licol retiré de la tête',
+    ['Par-dessus le licol avant le pansage', 'Avant de poser le tapis', 'Entre le tapis et la selle']],
+  ['guetres', 'Quelle protection recouvre les tendons des canons antérieurs ?', 'Les guêtres',
+    ['Les cloches', 'Les protège-boulets postérieurs', 'Le collier de chasse']],
+  ['protege-boulets', 'Que poses-tu sur la face interne des boulets postérieurs ?', 'Les protège-boulets',
+    ['Les cloches', 'Les étriers', 'La muserolle']],
+  ['cloches', 'Quelles protections entourent les pieds antérieurs et couvrent les talons ?', 'Les cloches',
+    ['Les guêtres', 'Les bandes de repos', 'Les protège-boulets']]
+]) {
+  const geste = EQUIPER.find(x => x.id === id);
+  const q = [geste.g, 'Équipement', question, reponse, autres, geste.def];
+  q.id = 'equiper:' + id;
+  QC[q.id] = q;
+}
+
+const COURS = (() => {
+  // Par défaut, on ne prend que les notions du niveau. Les repères explicites
+  // permettent de réutiliser un geste antérieur ou de cibler une région précise.
+  function niveauDeCours(n) {
+    return (titre, icone, conseil, themes, ateliers = {}, rappels = []) => {
+      const questions = (g, sujets) => [...QCM, ...ORAL]
+        .filter(q => q[0] === g && sujets.includes(q[1])).map(q => q.id);
+      const ids = questions(n, themes);
+      for (const [a, noms] of Object.entries(ateliers)) {
+        ids.push(...(noms === true ? idsAtelier(a, n, true) : noms.split(' ').map(p => a + ':' + p)));
+      }
+      const secours = rappels.flatMap(([g, ...sujets]) => questions(g, sujets));
+      return { titre, icone, conseil, ids: [...new Set(ids)], secours };
+    };
+  }
+  const [g1, g2, g3, g4, g5, g6, g7] = [1, 2, 3, 4, 5, 6, 7].map(niveauDeCours);
+  return {
+    1: [
+      g1('Faire connaissance', 'cheval',
+        'Regarde ses oreilles. Elles bougent pour suivre les sons et indiquent où se porte son attention.',
+        ['Comportement'], { cheval: 'tete oreille oeil naseau bouche' }),
+      g1('Approcher et mener', 'licol',
+        'Parle au cheval pour le prévenir de ta présence. Quand tu le mènes, marche près de son épaule.',
+        ['Sécurité'], { licol: true, equiper: 'licol' }),
+      g1('Du garrot à la croupe', 'cheval',
+        'Suis la ligne du dos. Le garrot est à la base de l’encolure, la croupe juste avant la queue.',
+        [], { cheval: 'encolure criniere garrot dos croupe ventre epaule poitrail anterieur posterieur sabot queue' }),
+      g1('La boîte de pansage', 'pansage',
+        'L’étrille décolle les saletés, le bouchon les enlève et la brosse douce retire la poussière fine.',
+        [], { pansage: true, cheval: 'sabot' }),
+      g1('Bai, alezan ou noir ?', 'robes',
+        'Compare le corps, les crins et le bas des membres. Le bai a le corps brun et les crins noirs.',
+        ['Robes'], { robes: true }),
+      g1('Préparer la selle', 'selle',
+        'Le pommeau est à l’avant du siège et le troussequin à l’arrière. Cherche ensuite les étriers.',
+        [], { selle: true, equiper: 'tapis selle sangle' }),
+      g1('Le filet et les rênes', 'filet',
+        'Pars des mains du cavalier. Les rênes rejoignent le mors, qui repose dans la bouche du cheval.',
+        ['Matériel'], { filet: true }),
+      g1('En selle au club', 'ecurie',
+        'Au pas, au trot ou au galop, le cavalier communique avec son cheval par ses aides.',
+        ['Allures', 'Aides', 'Le club'])
+    ],
+    2: [
+      g2('Les sens du cheval', 'cheval',
+        'Ses yeux sont sur les côtés de la tête. Repère aussi le front, le toupet et le chanfrein.',
+        ['Les sens', 'Comportement'], { cheval: 'front toupet chanfrein' }),
+      g2('La vie à l’écurie', 'ecurie',
+        'Le foin sert à nourrir le cheval. La paille peut servir de litière.',
+        ['Logement', 'Alimentation']),
+      g2('Les membres', 'cheval',
+        'Sous le canon, retrouve le boulet, puis le paturon et la couronne juste au-dessus du sabot.',
+        ['Membres'], { cheval: 'genou jarret canon boulet paturon couronne' }),
+      g2('Prendre soin du poil', 'pansage',
+        'Pour démêler les crins, commence par les pointes puis remonte peu à peu vers la racine.',
+        ['Pansage'], { pansage: 'eponge peigne', cheval: 'rein flanc cotes criniere queue' }),
+      g2('Du gris au tacheté', 'robes',
+        'Observe les taches de près, puis la peau autour des naseaux. Un gris âgé peut sembler blanc.',
+        ['Robes'], { robes: true }),
+      g2('Seller et brider', 'equiper',
+        'Repère le passage de sangle derrière le coude. Sur la selle, le petit quartier recouvre le couteau d’étrivière.',
+        [], { selle: 'petit-quartier quartier sangle', cheval: 'passage-sangle', equiper: 'filet' }),
+      g2('Partager la piste', 'carriere',
+        'Observe l’allure des autres cavaliers et leur sens de circulation avant de changer de direction.',
+        ['Circulation', 'Aides', 'Figures']),
+      g2('Tracer une figure', 'carriere',
+        'Une diagonale traverse la carrière et permet de changer de main. Une volte est un petit cercle.',
+        ['Figures'], { carriere: true }, [[2, 'Circulation']])
+    ],
+    3: [
+      g3('De la nuque à la gorge', 'cheval',
+        'Les ganaches sont les bords de la mâchoire inférieure. L’auge est le creux entre les deux.',
+        [], { cheval: 'nuque joue ganache auge menton gorge jugulaire' }),
+      g3('Les quatre membres', 'cheval',
+        'Le coude est sur l’antérieur. Sur le postérieur, cherche le grasset entre la cuisse et la jambe.',
+        [], { cheval: 'pointe-epaule bras coude avant-bras tendon fanon chataigne hanche cuisse fesse grasset jambe pointe-jarret' }),
+      g3('Sous le sabot', 'pied',
+        'La fourchette dessine un V sous le pied. Sa pointe est tournée vers l’avant du sabot.',
+        ['Pied'], { pied: true }),
+      g3('Entretenir et équiper', 'selle',
+        'Retourne la selle. Entre ses deux panneaux rembourrés, la gouttière laisse de la place à la colonne.',
+        [], { selle: true, filet: true, pansage: true }),
+      g3('Marques et nuances', 'robes',
+        'Une liste descend le long du chanfrein. Une balzane se trouve au bas d’un membre.',
+        ['Marques', 'Robes'], { robes: true }, [[2, 'Robes']]),
+      g3('Le pas et le trot', 'allures',
+        'Compte les posers. Au pas, les pieds se posent un par un. Au trot, ils vont par paires diagonales.',
+        ['Allures', 'Trot enlevé', 'Posture'], { allures: true }),
+      g3('Conduire sa reprise', 'carriere',
+        'La demi-volte commence par un demi-cercle. Dans la demi-volte renversée, le demi-cercle vient à la fin.',
+        ['Aides', 'Posture', 'Obstacle', 'Disciplines'], { carriere: true }),
+      g3('Races et vie au pré', 'ecurie',
+        'Au pré, le cheval consacre une grande partie de sa journée à brouter près de ses compagnons.',
+        ['Races', 'Mode de vie', 'Litière'])
+    ],
+    4: [
+      g4('Les trois temps du galop', 'allures',
+        'Au galop à droite, l’antérieur droit se pose en dernier avant la phase de projection.',
+        ['Galop'], { allures: true }, [[3, 'Allures']]),
+      g4('Incurver sur un cercle', 'carriere',
+        'Le pli concerne la tête et l’encolure. L’incurvation suit la courbe avec tout le corps.',
+        ['Incurvation', 'Accord des aides'], { carriere: true }, [[3, 'Aides']]),
+      g4('Les mors simples', 'mors',
+        'Regarde la forme des anneaux. Ils coulissent sur le filet à anneaux et restent fixes sur le mors à olives.',
+        ['Embouchures'], { mors: true, filet: 'mors' }),
+      g4('Protéger les membres', 'protections',
+        'Les cloches couvrent la couronne et les talons. Les guêtres remontent sur le canon.',
+        ['Protections'], { protections: true, equiper: true }),
+      g4('Surveiller sa santé', 'soins',
+        'Apprends à connaître ton cheval au repos. Observe son attitude et le mouvement de ses flancs.',
+        ['Santé']),
+      g4('Le fourrage et le bien-être', 'ecurie',
+        'Pense à ce que le cheval fait naturellement au pré. Il mange souvent et vit au contact du groupe.',
+        ['Alimentation', 'Mode de vie']),
+      g4('Lire le signalement', 'livre',
+        'Les épis sont des changements de direction du poil. Leur emplacement aide à identifier le cheval.',
+        ['Identification'], {}, [[3, 'Marques']]),
+      g4('Du manège à l’extérieur', 'cheval',
+        'En main comme en selle, anticipe la trajectoire et laisse au cheval la liberté de bouger son encolure.',
+        ['Travail à pied', 'Extérieur', 'Obstacle'])
+    ],
+    5: [
+      g5('Les os du cheval', 'squelette',
+        'Pars de l’omoplate, aussi appelée scapula. Descends vers le coude, puis vers le genou et le sabot.',
+        ['Squelette'], { squelette: true }),
+      g5('Les muscles en action', 'muscles',
+        'Le long dorsal étend le dos. Les abdominaux aident à l’arrondir. Retrouve ces deux zones sur le cheval.',
+        ['Muscles'], { muscles: true }),
+      g5('Le trajet des aliments', 'soins',
+        'Après l’estomac et l’intestin grêle viennent le cæcum et le côlon, où les microbes dégradent les fibres.',
+        ['Digestion']),
+      g5('Comment le cheval apprend', 'livre',
+        'Observe ce qui se passe juste après la réponse du cheval. La disparition d’une pression peut être une récompense.',
+        ['Apprentissage']),
+      g5('Choisir le matériel', 'mors',
+        'Sur un mors, observe les anneaux, puis compte les articulations entre les deux extrémités du canon.',
+        ['Embouchures', 'Longe', 'Soins'], { mors: true, protections: true }),
+      g5('Reconnaître un cheval', 'robes',
+        'Les marques blanches et les épis aident à vérifier le signalement. La puce se lit avec un lecteur.',
+        ['Robes', 'Identification', 'Compétition'], { robes: true }),
+      g5('Se repérer en dressage', 'carriere',
+        'Sur le petit côté, A indique l’entrée. C est juste en face. E et B sont au milieu des grands côtés.',
+        ['Carrière', 'Cession à la jambe', 'Transitions'], { carriere: true, pistes: true }),
+      g5('Distinguer les obstacles', 'obstacles',
+        'Regarde l’obstacle de profil. Un vertical a un seul plan, un oxer en a deux.',
+        ['Obstacles'], { obstacles: true })
+    ],
+    6: [
+      g6('Le pied et la ferrure', 'pied',
+        'Sous le sabot, la ligne blanche marque la jonction entre la paroi et la sole.',
+        ['Maréchalerie'], { pied: true, squelette: true }),
+      g6('Analyser les allures', 'allures',
+        'Compare le trot et l’amble. Au trot, les membres se déplacent par diagonales. À l’amble, ils vont par côtés.',
+        ['Allures', 'Galop à faux'], { allures: true }),
+      g6('La reprise de dressage', 'carriere',
+        'Dans une reprise, regarde d’abord la régularité des allures. L’impulsion peut rester présente à faible vitesse.',
+        ['Reprise', 'Mise sur la main', 'Impulsion']),
+      g6('Les enrênements', 'enrenements',
+        'Suis les courroies du regard. Une martingale fixe va à la muserolle, celle à anneaux agit sur les rênes.',
+        ['Enrênements', 'Longe'], { enrenements: true, mors: true }),
+      g6('Reconnaître le cross', 'obstacles',
+        'Un fossé peut être isolé ou surmonté d’un tronc. Dans ce dernier cas, on parle de trakehner.',
+        ['Cross'], { obstacles: true }),
+      g6('Repérer une anomalie', 'soins',
+        'Décris d’abord ce qui a changé dans l’attitude, les appuis ou la respiration du cheval.',
+        ['Maladies', 'Soins']),
+      g6('Évaluer les besoins', 'cheval',
+        'L’état corporel s’apprécie à l’œil et au toucher. Les côtes et la base de la queue servent de repères.',
+        ['État corporel', 'Besoins']),
+      g6('De la gestation au sevrage', 'ecurie',
+        'La gestation dure environ onze mois. Le premier lait de la jument s’appelle le colostrum.',
+        ['Reproduction'])
+    ],
+    7: [
+      g7('Ajuster la bride', 'bride',
+        'Suis chaque paire de rênes. L’une rejoint le filet, l’autre les branches du mors de bride.',
+        ['Bride'], { bride: true, mors: true }),
+      g7('Observer les aplombs', 'aplombs',
+        'De face, regarde la direction des pieds. De profil, compare la position du genou à la verticale du membre.',
+        ['Aplombs'], { aplombs: true }),
+      g7('Les tares des membres', 'protections',
+        'Le nom d’une tare dépend notamment de sa position. Repère d’abord le canon, le jarret et le boulet.',
+        ['Tares'], { protections: true, cheval: 'canon jarret boulet' }),
+      g7('Travailler en longe', 'enrenements',
+        'Le caveçon permet de fixer la longe sans agir sur la bouche. Le surfaix entoure le tronc.',
+        ['Travail en longe'], { enrenements: true }),
+      g7('Rechercher la rectitude', 'pistes',
+        'Observe les traces au sol. Sur une ligne droite comme sur un cercle, les postérieurs suivent les antérieurs.',
+        ['Rectitude'], { pistes: 'droit' }, [[6, 'Impulsion']]),
+      g7('L’épaule en dedans', 'pistes',
+        'Les hanches restent sur la piste. Les épaules viennent à l’intérieur et le cheval se déplace sur trois pistes.',
+        ['Épaule en dedans'], { pistes: 'epaule-dedans' }),
+      g7('Construire une ration', 'soins',
+        'Commence par les besoins du cheval. Évalue ensuite ce qu’apporte le fourrage avant de choisir un complément.',
+        ['Rationnement', 'Aliments']),
+      g7('Préparer le transport', 'ecurie',
+        'Avant le départ, compare le signalement du livret au cheval. À l’arrivée, prévois un temps de récupération.',
+        ['Transport', 'Identification'])
+    ]
+  };
+})();
+
+// Index des identifiants réellement présents dans les données. Une ancienne
+// sauvegarde peut faire référence à des exercices supprimés depuis sa création.
+const niveauxNotions = new Map();
+for (let n = 1; n <= 7; n++) {
+  for (const id of idsGalop(n)) niveauxNotions.set(id, n);
+}
+function notionDisponible(id) {
+  return niveauxNotions.has(id) && (!sansGL() || !ateliersGL.has(id.split(':')[0]));
+}
+
+// Une seule réponse comptabilisée par notion. Une réussite donne accès à
+// la restitution active (pointer, ordonner ou régler) au passage suivant.
+function questionRevision(id, n = etat.niv, actif = boite(id) > 0) {
+  if (!notionDisponible(id)) return null;
+  if (Object.hasOwn(QC, id)) {
+    if (id.startsWith('o:')) return { k: 'oral', q: id, id };
+    return qQcm(QC[id]);
+  }
+  if (id === 'carriere:A') return qLettre('A');
+  if (actif && id.startsWith('pansage:')) return soins().find(q => q.id === id) || null;
+  const g = Math.max(niveauxNotions.get(id), Math.min(7, Number(n) || 1));
+  return faire(id, g, actif);
+}
+
+function questionsLecon(n, index) {
+  const cours = COURS[n]?.[index];
+  if (!cours) return [];
+  const ids = cours.ids.filter(notionDisponible);
+  const oral = tirer(ids.filter(id => id.startsWith('o:')), 1);
+  const texte = ids.filter(id => Object.hasOwn(QC, id) && !id.startsWith('o:'));
+  const reperes = ids.filter(id => !Object.hasOwn(QC, id));
+
+  // Les rappels ciblés sont utilisés uniquement si le thème est trop court
+  // ou si le navigateur ne sait pas montrer un atelier animé.
+  const places = 5 - oral.length;
+  const nbRappels = Math.max(0, places - reperes.length - texte.length);
+  if (nbRappels) {
+    const secours = cours.secours.filter(id => !id.startsWith('o:') && !ids.includes(id));
+    texte.push(...tirer(secours, nbRappels));
+  }
+  const nbReperes = Math.min(reperes.length, Math.max(places - texte.length, Math.ceil(places / 2)));
+  const visuels = tirer(reperes, nbReperes);
+  const ecrits = tirer(texte, places - visuels.length);
+  const questions = [];
+  let i = 0;
+  while (ecrits.length || visuels.length) {
+    if (ecrits.length) questions.push(questionRevision(ecrits.shift(), n));
+    if (visuels.length) {
+      const id = visuels.shift();
+      questions.push(questionRevision(id, n, (i++ + (boite(id) > 0 ? 1 : 0)) % 2 === 1));
+    }
+  }
+  if (oral.length) questions.push(questionRevision(oral[0], n));
+  return questions;
+}
+
+// Calendrier local en jours civils. Une nuit de changement d'heure compte pour une nuit.
+function dateLocale(date = new Date()) {
+  return Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000);
+}
+const attenteJours = [1,1,3,7,14,30];
+const nombre = x => Number.isSafeInteger(x) && x>=0 && x<1e9;
+function lireEcole(s={}) {
+  const copier=(o,test)=>Object.fromEntries(Object.entries(o||{}).filter(([k,v])=>test(k,v)));
+  const lecon=k=>/^[1-7]-[0-7]$/.test(k);
+  const acquis = copier(s?.acquis,(k,v)=>lecon(k)&&nombre(v)&&v<=5);
+  const arrivees = copier(s?.arrivees,(k,v)=>/^[a-z]+:[\w-]+$/i.test(k)&&nombre(v));
+  const sauvees = copier(s?.sauvees,(k,v)=>lecon(k)&&Array.isArray(v?.ids)&&v.ids.length===5&&
+    v.ids.every(id=>typeof id==='string'&&id.length<80)&&Array.isArray(v.res)&&v.res.length>0&&
+    v.res.length<=5&&v.res.every(x=>x===1||x===0));
+  const jours = copier(s?.jours,(k,v)=>/^\d{1,6}$/.test(k)&&nombre(v));
+  const objectif = [10,20,40].includes(s?.objectif) ? s.objectif : 20;
+  const xp=Object.values(jours).reduce((a,b)=>a+b,0);
+  return {acquis,arrivees,sauvees,jours,objectif,xp};
+}
+etat.ecole=lireEcole(etat.ecole);
+const suivi=()=>etat.ecole;
+function programmer(id,ok,note) {
+  suivi().arrivees[id]=ok?dateLocale()+attenteJours[note]:0;
+}
+function joursDeSuite(j=dateLocale()) {
+  const js=suivi().jours;
+  if (!Object.hasOwn(js,j)) j--;
+  let n=0;
+  while(Object.hasOwn(js,j--)) n++;
+  return n;
+}
+function revisions() {
+  const j=dateLocale(), files={erreurs:[],rappels:[],avenir:[],indisponibles:[]};
+  for (const [id,[note,,t]] of Object.entries(etat.m)) {
+    const d=suivi().arrivees[id] ?? (note&&Number.isFinite(t)&&t>0 ? dateLocale(new Date(t))+attenteJours[note] : 0);
+    const q=questionRevision(id,etat.niv);
+    const type=!q?'indisponibles':!d?'erreurs':d<=j?'rappels':'avenir';
+    files[type].push({id,q,d});
+  }
+  for(const f of Object.values(files)) f.sort((a,b)=>a.d-b.d||boite(a.id)-boite(b.id));
+  return files;
+}
+function memoriserLecon(r) {
+  if(!r.lecon || !r.res.length) return;
+  suivi().sauvees[r.lecon]={ids:r.qs.map(q=>q.id),res:[...r.res]};
+  sauver();
+}
+const ficheLecon=(n,i)=>n+'-'+i;
+const scoreLecon=(n,i)=>suivi().acquis[ficheLecon(n,i)];
+const faite=(n,i)=>(scoreLecon(n,i)??0)>=4;
+const progression=n=>COURS[n].filter((_,i)=>faite(n,i)).length;
+function prochaine(n) {
+  const l=COURS[n];
+  const reprise=l.findIndex((_,i)=>suivi().sauvees[ficheLecon(n,i)]);
+  return reprise>=0?reprise:l.findIndex((_,i)=>!faite(n,i));
+}
+function demarrer(n,i) {
+  const cle=ficheLecon(n,i), lecon=COURS[n][i], s=suivi().sauvees[cle];
+  const options={lecon:cle,niv:n,index:i};
+  let qs;
+  if (s) {
+    // Conserver uniquement les identifiants. Recréer les questions depuis le programme actuel.
+    const regen=s.ids.map(id=>questionRevision(id,n));
+    if(regen.every(Boolean)) {
+      qs=regen;
+      options.res=[...s.res];
+      options.i=s.res.length;
+      options.err=qs.slice(0,options.i).filter((_,k)=>!s.res[k]).map(q=>({q,titre:enonce(q),rep:solution(q)}));
+    } else delete suivi().sauvees[cle];
+  }
+  etat.niv=n; sauver();
+  lancer(qs||questionsLecon(n,i),lecon.titre,'accueil','lecon'+cle,false,options);
+}
+function versRevision(type='tout') {
+  const {erreurs,rappels,avenir}=revisions();
+  let l=type==='erreurs'?erreurs:type==='rappels'?rappels:type==='avenir'?avenir:[...erreurs,...rappels];
+  if (!l.length) return lancer(parcoursMixte(etat.niv).slice(0,5),'Quiz express','reviser','express');
+  lancer(l.slice(0,5).map(x=>x.q),'Révision','reviser','revision');
+}
+function passer(n,r='examens') {
+  etat.niv=n; sauver(); lancer(examen(n),'Examen du Galop '+n,r,'examen'+n,true);
+}
+function entrainer(n,type='mixte',r='examens') {
+  const qs=type==='oral'?oraux(n,5):type==='theorie'?theorie(n,10):type==='trois'?trois(n,10):parcoursMixte(n);
+  lancer(qs,'Galop '+n,r,type+n);
+}
+function enregistrer(r) {
+  if (r.resultat) return r.resultat;
+  const t=r.res.length,b=r.res.reduce((a,x)=>a+x,0), f=t-b, e=suivi(),j=dateLocale();
+  const xp=b*3+(b===t&&t>=5?5:0), admis=r.exam&&t===20&&b>=ADMIS, deja=valide(r.niv);
+  const atteint=(e.jours[j]||0)<e.objectif&&(e.jours[j]||0)+xp>=e.objectif;
+  e.jours[j]=(e.jours[j]||0)+xp; e.xp+=xp;
+  if (r.lecon) {
+    e.acquis[r.lecon]=Math.max(e.acquis[r.lecon]||0,b);
+    delete e.sauvees[r.lecon];
+  }
+  if (r.cle && (!/^examen/.test(r.cle) || (r.exam&&t===20)) && (etat.best[r.cle]==null||f<etat.best[r.cle])) etat.best[r.cle]=f;
+  sauver();
+  return r.resultat={t,b,f,xp,admis,deja,atteint};
+}
+
+function bilan() {
+  touches = null;
+  const r=run, {t,b,f,xp,admis,deja,atteint}=enregistrer(r), n=r.niv;
+  const m=page('fin'), success=r.exam?admis:r.lecon?b>=4:b>=.8*t;
+  const titre=r.exam?(admis?'Galop '+n+' validé !':'Encore un effort !'):
+    r.lecon?(b===5?'Leçon parfaite !':success?'Leçon réussie !':'On réessaie ?'):
+    f===0?'Tout juste !':'Séance terminée';
+  const conseil=r.exam?(admis?(deja?'Galop validé à nouveau.':'Nouvelle robe gagnée pour ton cheval · '+ROBES.find(x=>x.id===RECOMPENSE[n]).nom):
+    (deja?'Ton Galop reste validé. ':'')+'Il faut 16 bonnes réponses sur 20.') :
+    r.lecon&&!success?'Il te faut 4 bonnes réponses pour valider cette leçon.':
+    atteint?'Objectif du jour atteint !':f?'Retrouve tes erreurs dans Réviser.':'Tu peux continuer à ton rythme.';
+  m.append(el('img',{src:'img/'+(success?'bravo':'revoir')+'.svg',alt:''}),
+    el('p',{class:'rubrique'},r.titre),el('h1',{tabIndex:-1},titre),
+    el('div',{class:'gains'},el('span',{html:pic('cible')+b+' / '+t}),
+       el('span',{html:pic('xp')+'+'+xp+' XP'}), el('span',{html:pic('feu')+joursDeSuite()+' j'})),
+    el('p',{},conseil));
+  const act=el('div',{class:'actions'}), cle=r.cle.split(':reprise')[0];
+  const refaire=r.err.map(e=>e.q).filter(q=>!['equiper','placer'].includes(q.k));
+  const action=(titre,f)=>act.append(bouton(titre,f,act.children.length>0));
+  if (refaire.length) action('Revoir '+(refaire.length===1?'mon erreur':'mes '+refaire.length+' erreurs'),
+    ()=>lancer(refaire, 'Mes erreurs', r.retour, cle+':reprise',false,{niv:n}));
+  if (cle.startsWith('lecon')) {
+    const i=+cle.split('-')[1];
+    if(faite(n,i)) {
+      const suite=prochaine(n);
+      if (suite>=0) action('Leçon suivante',()=>ouvrirLecon(n,suite));
+      else if (!valide(n)) action('Passer l’examen',()=>passer(n,'accueil'));
+      else if(n<7) action('Découvrir le Galop '+(n+1),()=>aller('galop-'+(n+1)));
+    }
+    action('Rejouer la leçon',()=>demarrer(n,i));
+  } else if (/^examen[1-7]$/.test(cle)) {
+    if (admis) action('Voir mon écurie',()=>aller('ecurie'));
+    if (admis && n<7) action('Découvrir le Galop '+(n+1),()=>aller('galop-'+(n+1)));
+    action('Repasser l’examen',()=>passer(n,r.retour));
+  } else if (cle==='revision'||cle==='express') {
+    const rev=revisions();
+    if(rev.erreurs.length+rev.rappels.length) action('Continuer à réviser',()=>versRevision());
+  } else {
+    const [a,mode]=cle.split(':');
+    if(AT[a]) action('Nouvel exercice',()=>lancer(serie(a,mode||'equiper'),AT[a].t,r.retour,cle));
+    else if(/^(theorie|oral|mixte|trois)/.test(cle)) action('Nouvelle séance',()=>entrainer(n,cle.slice(0,-1),r.retour));
+  }
+  action(r.retour==='accueil'?'Mon parcours':r.retour==='examens'?'Mes examens':r.retour==='reviser'?'Mes révisions':'Retour à l’atelier',
+    ()=>aller(r.retour==='equiper'?'ateliers':r.retour));
+  m.append(act);
+  if(r.err.length) m.append(el('section',{class:'correction'},el('h2',{},'À retenir'),
+    r.err.map(e=>el('div',{},el('b',{},e.titre),el('p',{},e.rep)))));
+  $('h1',m).focus({preventScroll:true});
+}
+
+// École de cavaliers. Les pictogrammes sont locaux, y compris hors connexion.
+const traits={
+ accueil:'M4 20a2 2 0 0 1-2-2V5a1 1 0 0 1 1-1c4-1 7 0 9 2 2-2 5-3 9-2a1 1 0 0 1 1 1v13a2 2 0 0 1-2 2c-4-1-6-1-8 1-2-2-4-2-8-1ZM12 6v15',
+ reviser:'M20 9a8.6 8.6 0 0 0-15-3L3 9m0-5v5h5m-4 6a8.6 8.6 0 0 0 15 3l2-3m0 5v-5h-5',
+ ateliers:'m12 2 9 5v10l-9 5-9-5V7Zm-9 5 9 5 9-5m-9 5v10M7.5 4.5l9 5',
+ examens:'M8 16l-2 6 6-2 6 2-2-6M12 2a7.5 7.5 0 1 1-.01 0M9 10l2 2 4-5',
+ cheval:'M5 21c-1-5 1-9 4-11M2 14c0-6 4-9 9-10l4-2v5l6 8c0 3-2 4-4 3l-5-3-1 1 2 5M14 10h.2M6 6l-3 2',
+ licol:'M6 4h12c2 2 2 5 0 7l-4 5h-4l-4-5C4 9 4 6 6 4Zm1 8h10m-5 4v2m0 0a2 2 0 1 0 .1 0',
+ pansage:'m6 11 8-8c3-2 8 3 6 6l-9 9c-3 2-8-4-5-7Zm1 5-4 4m7-2-3 3m-2-8-3 3m7-8 6 6m-3-9 6 6',
+ soins:'M8 6V3h8v3M4 6h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Zm8 4v6m-3-3h6',
+ robes:'M12 3C6 3 2 7 2 12a10 10 0 0 0 10 10c6 0-2-6 4-6s6-3 6-5c0-4-5-8-10-8ZM7 10h.2M12 7h.2M17 10h.2M7 15h.2',
+ squelette:'M6 4c-4-2-5 4-2 5l11 10c0 4 6 4 6 0 3-2 0-7-3-5L9 6c1-3-3-5-3-2Z',
+ ecurie:'m2 10 3-5 7-3 7 3 3 5M4 9v12h16V9M8 21V11h8v10m-8-9 8 8m-8 0 8-8m-5-1V7h2v1',
+ selle:'M17 4V3m-8 3q5 3 10-1v6l-5 2-1 4a3 3 0 1 1-6 0l-1-4-4-2V4l7 2Zm2 5v5',
+ piste:'M3 19h12a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 1 1 0-7h12m-4-3 4 3-4 3',
+ pied:'M5 21C0 10 4 3 12 3s12 7 7 18h-4C18 12 17 7 12 7s-6 5-3 14ZM6 13h.1M18 13h.1',
+ fleche:'m9 6 6 6-6 6', bas:'m6 9 6 6 6-6', temps:'M12 2a10 10 0 1 1-.1 0M12 6v6l4 2',
+ jouer:'M7 4v16l13-8Z', coche:'m4 12 5 5L20 6', stylo:'m15 5 4 4m-2-6 4 4L8 20l-5 1 1-5Z',
+ drapeau:'M5 22V4c6-6 9 5 16 0v10c-7 5-10-6-16 0',
+ cible:'M20 11a9 9 0 1 1-7-7m2 9a4 4 0 1 1-5-5m1 5 9-9m-4 4 1-5 2 2 2 2-5 1Z',
+ fermer: 'M6 6l12 12M18 6 6 18', plus:'M5 12h14M12 5v14', calendrier:'M4 6h16v15H4zM8 3v6m8-6v6M4 11h16m-12 5h1m4 0h1',
+ carte:'m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2ZM9 3v16m6-14v16'
+};
+const couv={
+ feu:'<path fill="#ff812b" d="M12 1C13 6 5 6 7 13Q4 12 4 9C-2 21 12 27 19 20 24 15 19 8 18 7q0 4-2 4C18 6 15 2 12 1"/><path fill="#ffd75c" d="M12 11c0 3-5 5-4 9 2 4 9 3 8-2 0-3-3-4-4-7"/>',
+ xp:'<path d="M14 1 3 14h7L8 23 21 9h-8Z" fill="#ffbf29" stroke="#e79d17" stroke-linejoin="round" stroke-width="1.5"/><path d="M13 3 5 13h4Z" fill="#ffe991"/>',
+ etoile:'<path fill="#ffc442" stroke="#e5981d" stroke-linejoin="round" stroke-width="1.4" d="m12 2 3.2 6.2L22 9.4l-5 5 .9 7-5.9-3.2-6 3.2 1-7-5-5 6.8-1.2Z"/>',
+};
+function pic(n){
+  const alias={livre:'accueil',allures:'piste',pistes:'piste',bride:'licol',filet:'licol',muscles:'cheval',aplombs:'pied',protections:'soins',obstacles:'drapeau',equiper:'selle',carriere:'piste',mors:'licol',enrenements:'selle'};
+  return '<svg class="pic p-'+n+'" viewBox="0 0 24 24" aria-hidden="true">'+(couv[n]||'<path stroke="currentColor" fill="'+(n==='jouer'?'currentColor':'none')+'" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="'+(traits[alias[n]||n]||traits.accueil)+'"/>')+'</svg>';
+}
+const ic=(n)=>el('span',{class:'dessin',html:pic(n)});
+const imagePoney=(nom='pomelo')=>el('img',{class:'poney',src:'img/'+nom+'.svg',alt:''});
+const info=(t)=>el('p',{class:'rubrique'},t);
+const titreDePage=t=>el('h1',{tabIndex:-1},t);
+const btn=(t,f,n,cl='')=>el('button',{class:'btn '+cl,onclick:f},n&&ic(n),t);
+function galopChoisi(){
+  return el('label',{class:'niveau-g'},ic('pied'),
+    el('select',{'aria-label':'Choisir mon Galop',id:'niv',onchange(e){
+      etat.niv=+e.target.value;sauver();
+      const h=location.hash.slice(1);
+      if(h.startsWith('galop-')) aller('galop-'+etat.niv,true); else route();
+    }},nivs.map(n=>el('option',{value:n,selected:n===etat.niv},'Galop '+n))),ic('bas'));
+}
+function enTete(h){
+  const jours=joursDeSuite(), x=suivi().xp;
+  const rev=revisions(), nb=rev.erreurs.length+rev.rappels.length;
+  return el('header',{class:'entete'}, el('div',{class:'interieur'},
+    el('a',{href:'#accueil',class:'identite','aria-label':'Passe ton Galop d’abord · Accueil'},
+       el('span',{class:'monogramme',html:pic('cheval')}),el('b',{},'Passe ton Galop',el('span',{},' d’abord'))),
+    el('nav',{'aria-label':'Menu principal'},[['accueil','Apprendre'],['reviser','Réviser'],['ateliers','Ateliers 3D'],['examens','Examens']].map(([id,t])=>
+       el('a',{href:'#'+id,'aria-current':h===id?'page':null},ic(id),t,
+          id==='reviser'&&nb>0?el('span',{class:'alerte-revision','aria-label':nb+' notions à réviser'},nb>99?'99+':String(nb)):null))),
+    el('div',{class:'stats'},el('button',{onclick:reglerObjectif,'aria-label':jours+' jours de suite, '+x+' XP, régler mon objectif'},
+       el('span',{title:'Jours de suite'},ic('feu'),jours),el('span',{title:'Expérience cumulée'},ic('xp'),x+' XP')),
+       el('a',{href:'#ecurie','aria-label':'Mon écurie',title:'Mon écurie',class:'profil-card'},imagePoney()))));
+}
+function fenetre(...contenu){
+  const d=el('dialog',{class:'pop','aria-labelledby':'intitule'},
+    el('button',{class:'ferme-pop','aria-label':'Fermer',onclick:()=>d.close()},ic('fermer')),...contenu);
+  $('h2',d).id='intitule';
+  d.addEventListener('close',()=>d.remove(),{once:true});
+  d.addEventListener('click',e=>{if(e.target===d&&!(e.clientX>d.getBoundingClientRect().left&&e.clientX<d.getBoundingClientRect().right&&e.clientY>d.getBoundingClientRect().top&&e.clientY<d.getBoundingClientRect().bottom)) d.close();});
+  document.body.append(d);
+  d.showModal();
+  return d;
+}
+function ouvrirLecon(n,i){
+  const l=COURS[n][i],s=suivi().sauvees[ficheLecon(n,i)], score=scoreLecon(n,i);
+  const d=fenetre(imagePoney('revoir'),info('Galop '+n+' · Leçon '+(i+1)),el('h2',{},l.titre),
+    el('p',{},l.conseil),el('small',{},s?'Déjà '+s.res.length+' réponses sur 5':(score!=null?'Meilleur score '+score+'/5 · ':'')+'4 bonnes réponses sur 5 pour réussir'),
+    btn(s?'Reprendre':score!=null?'Rejouer':'Démarrer',()=>{d.close();demarrer(n,i);},'jouer'));
+}
+function reglerObjectif(){
+  const e=suivi();
+  const options=el('div',{class:'objectifs'});
+  const d=fenetre(info('Mon rythme'),el('h2',{},'Objectif du jour'),
+    el('p',{},'Chaque bonne réponse rapporte 3 XP à la fin de la séance. Un sans-faute sur au moins cinq questions rapporte 5 XP de plus.'),
+    options,el('small',{},'Termine une séance par jour pour prolonger ta série. Une journée manquée ne fait perdre aucun XP.'));
+  for(const [x,t] of [[10,'Tranquille'],[20,'Régulier'],[40,'Intensif']]) {
+    options.append(el('button',{'aria-pressed':x===e.objectif,onclick(){
+      e.objectif=x; sauver();d.close();route();
+    }},t,el('b',{},x+' XP'),x===e.objectif?ic('coche'):null));
+  }
+}
+function objectif(){
+  const j=dateLocale(),e=suivi(),x=e.jours[j]||0,o=e.objectif, lundi=j-((j+3)%7);
+  const semaine=el('div',{class:'semaine'});
+  [...'LMMJVSD'].forEach((a,i)=>{
+    const date=lundi+i,jour=new Date(date*86400000).toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'});
+    const fini=Object.hasOwn(e.jours,date);
+    semaine.append(el('div', {class:(date===j?'actuel ':'')+(fini?'valide':''),title:jour+' · '+(e.jours[date]||0)+' XP'},
+      a,el('i',{},fini?ic('coche'):null)));
+  });
+  return el('section',{class:'bloc but'},
+    el('div',{class:'ligne'},el('h2',{},'Objectif du jour'),
+       el('button',{class:'mini','aria-label':'Modifier mon objectif',onclick:reglerObjectif},ic('stylo'))),
+    el('div',{class:'ligne quotidien'},
+       el('div',{class:'anneau',style:'--taux:'+Math.min(100,x/o*100)+'%'},ic(x>=o?'etoile':'xp')),
+       el('div',{},el('strong',{},x+' / '+o+' XP'),el('p',{},x>=o?'Objectif atteint !':(o-x)+' XP à gagner'))),
+    semaine);
+}
+function carteRevision(files) {
+  const err=files.erreurs.length,nb=err+files.rappels.length;
+  return el('section',{class:'bloc rappel'},
+    el('div',{class:'ligne'},el('h2',{},'À réviser'),imagePoney('revoir')),
+    el('p',{},nb?(nb===1?'Une notion à revoir.':nb+' notions à revoir, dont '+err+' erreur'+(err>1?'s':'')+'.'):
+      files.avenir.length?'Tout est à jour. Reviens demain ou révise en avance.':'Tes erreurs et tes rappels apparaîtront ici.'),
+    btn(nb?'Réviser maintenant':'Quiz express',()=>versRevision(),'reviser','secondaire'));
+}
+function monGalop(n) {
+  const k=acquis(idsGalop(n)),t=idsGalop(n).length;
+  return el('section',{class:'bloc niveau-side'},el('h2',{},'Galop '+n),el('p',{},k+' notions acquises sur '+t),
+    el('div',{html:perche(k,t)}),el('a',{class:'texte-lien',href:'#programme'},'Voir le programme',ic('fleche')));
+}
+function leChemin(n) {
+  const l=COURS[n],k=progression(n),idx=prochaine(n), fini=idx<0, i=fini?l.length-1:idx;
+  const fich=suivi().sauvees[ficheLecon(n,i)];
+  const hero=el('section',{class:'prairie'},
+    el('div',{class:'intro'},info(fini?'Galop '+n+' · Bilan':'Leçon '+(i+1)+' sur '+l.length),
+       el('h2',{},fini?'Prêt pour l’examen ?':l[i].titre),
+       el('div',{class:'duree'},ic('temps'),fini?'20 questions':fich?fich.res.length+' réponses sur 5':'3 min · 5 questions'),
+       btn(fini?'Passer l’examen':fich?'Reprendre':scoreLecon(n,i)!=null?'Réessayer':k?'Continuer':'Commencer',
+        ()=>fini?passer(n,'accueil'):demarrer(n,i),'jouer')),
+    imagePoney(fini?'bravo':'pomelo'));
+  const liste=el('ol',{class:'chemin'},l.map((c,r)=>{
+    const s=scoreLecon(n,r), saved=suivi().sauvees[ficheLecon(n,r)],act=r===idx;
+    const desc=saved?'En cours':s!=null?s+'/5'+(s<4?' · À revoir':''):act?'À toi de jouer':'';
+    return el('li',{class:(act?'courante ':'')+(faite(n,r)?'finie':'')},
+       el('button',{onclick:()=>ouvrirLecon(n,r),'data-lecon':r},
+         el('span',{class:'jeton j'+(r%5)},ic(faite(n,r)?'coche':c.icone)),
+         el('span',{class:'intitule'},el('small',{},'Leçon '+(r+1)),el('strong',{},c.titre)),
+         desc&&el('span',{class:'etat-cours'},desc),ic('fleche')));
+  }));
+  const files=revisions();
+  return el('div',{class:'acc-grille'},
+   el('div',{class:'ligne entitre'},titreDePage('Mon parcours'),galopChoisi()),hero,
+   el('section',{class:'liste-cours'},el('div',{class:'ligne'},el('h2',{},'Mes leçons'),
+      el('div',{class:'decompte'},k+' / '+l.length,el('span',{html:perche(k,l.length,k+' leçons sur '+l.length)}))),
+     liste,el('a',{href:'#programme',class:'texte-lien mobile-prog'},'Programme du Galop '+n,ic('fleche'))),
+   objectif(),el('aside',{class:'a-cote'},carteRevision(files),monGalop(n)));
+}
+
+function listesRevisions(){
+  const files=revisions(),nb=files.erreurs.length+files.rappels.length;
+  const liste=el('section',{class:'catalogue'});
+  for(const [type,nom,desc,icone] of [
+    ['erreurs','Mes erreurs','Les questions à reprendre dès maintenant.','reviser'],
+    ['rappels','Rappels du jour','Les notions qui reviennent après 1, 3, 7, 14 et 30 jours.','calendrier'],
+    ['avenir','Prendre de l’avance','Des notions déjà réussies à consolider.','accueil']]){
+    const f=files[type];
+    liste.append(el('div',{class:'bloc rang'},ic(icone),el('div',{},el('h2',{},nom),el('p',{},desc)),
+      f.length?btn('Réviser ('+f.length+')',()=>versRevision(type),null,'secondaire'):el('b',{},'À jour')));
+  }
+  if(files.indisponibles.length) liste.append(el('p',{},'Certains rappels nécessitent un navigateur avec WebGL.'));
+  return el('div',{class:'colonne'},titreDePage('Mes révisions'),
+    el('div',{class:'bloc suggestion'},imagePoney('revoir'),el('div',{},el('h2',{},nb?nb+' notion'+(nb>1?'s':'')+' à revoir':'Un quiz express ?'),
+    el('p',{},nb?'Commence par tes erreurs, puis retrouve les rappels du jour.':'Cinq questions pour garder le rythme. Tes erreurs seront ajoutées ici.'),
+    btn(nb?'Réviser maintenant':'Commencer le quiz',()=>versRevision(),'jouer'))),liste);
+}
+function salles(){
+  const filtres=el('div',{class:'filtres'}), cartes=el('div',{class:'catalogue ateliers'});
+  const familles={'Tous':Object.keys(AT),'Anatomie':['cheval','squelette','muscles','aplombs','pied','robes'],
+    'Soins et matériel':['pansage','equiper','selle','filet','licol','bride','protections','mors','enrenements'],
+    'À cheval':['carriere','allures','pistes','obstacles']};
+  function filtrer(f){
+    $$('.puce',filtres).forEach(b=>b.setAttribute('aria-pressed',b.textContent===f));
+    cartes.replaceChildren(...familles[f].map(a=>{
+      const l=idsAtelier(a),v=AT[a], pour=acquis(l), indisponible=sansGL()&&ateliersGL.has(a);
+      return el('a',{href:'#'+a,class:'bloc salle'},el('img',{src:'img/'+a+'.jpg',alt:'',loading:'lazy'}),
+        el('div',{},el('h2',{},v.t),el('p',{},a==='pansage'?'Choisis les outils et réalise neuf gestes de soin.':v.d),
+          el('small',{},indisponible?'WebGL nécessaire':pour+' / '+l.length+' acquis'),el('div',{html:perche(pour,l.length)})));
+    }));
+  }
+  filtres.append(...Object.keys(familles).map(f=>el('button',{class:'puce',onclick:()=>filtrer(f)},f)));
+  filtrer('Tous');
+  return el('div',{class:'colonne'},el('div',{class:'ligne'},titreDePage('Ateliers 3D'),galopChoisi()),
+    sansGL()&&el('p',{},'Mode simplifié · 15 ateliers disponibles. Les animations et les robes nécessitent WebGL.'),
+    filtres,cartes);
+}
+function examens(){
+  const n=etat.niv;
+  return el('div',{class:'colonne'},el('div',{class:'ligne'},titreDePage('Mes examens'),galopChoisi()),
+    el('section',{class:'bloc suggestion'},imagePoney('bravo'),el('div',{},info('Galop '+n),el('h2',{},'Examen blanc'),
+     el('p',{},'20 questions, dont des exercices en 3D. Obtiens 16 bonnes réponses pour gagner une nouvelle robe.'),
+     el('div',{class:'etapes'},btn('Passer l’examen',()=>passer(n),'jouer'),btn('M’entraîner',()=>entrainer(n),null,'clair')))),
+    el('section',{class:'bloc themes'},el('h2',{},'Réviser par thème'),
+       el('div',{class:'etapes'},btn('Théorie',()=>entrainer(n,'theorie'),'accueil','clair'),
+        pile3D(n).length>2&&btn('Pratique 3D',()=>entrainer(n,'trois'),'ateliers','clair'),
+        n>3&&btn('Oral',()=>entrainer(n,'oral'),'examens','clair'),
+        el('a',{href:'#programme',class:'texte-lien'},'Programme',ic('fleche')))),
+    el('h2',{},'Mes meilleurs résultats'),el('div',{class:'catalogue'},nivs.map(g=>el('button',{class:'bloc rang',onclick(){
+      etat.niv=g;sauver();route();
+    }},ic(valide(g)?'examens':'pied'),el('b',{},'Galop '+g),el('span',{},noteDe(g)==null?'À essayer':noteDe(g)+' / 20'+(valide(g)?' · Validé':'')),ic('fleche')))),
+    el('small',{},'Ces examens servent à t’entraîner. Ils ne délivrent aucun diplôme officiel.'));
+}
+function programme(){
+  const n=etat.niv;
+  return el('div',{class:'colonne'},el('div',{class:'ligne'},titreDePage('Programme'),galopChoisi()),
+    el('p',{},RESUME[n]),el('div',{class:'catalogue'},PROG[n].map(([t,a])=>el(AT[a]?'a':'div',{class:'bloc rang',href:AT[a]?'#'+a:null},
+      ic(AT[a]?a:'accueil'),el('b',{},t),el('span',{},AT[a]?'Atelier 3D':a==='q'?'Quiz':'En pratique'),AT[a]&&ic('fleche')))),
+    el('div',{class:'etapes'},btn('Mes leçons',()=>aller('accueil')),btn('Examen blanc',()=>aller('examens'),null,'clair')));
+}
+function ecurie(){
+  const vue=el('div',{class:'vue'}),mot=el('p',{id:'mot',role:'status'});
+  const robes=el('div',{class:'pastilles'}),tapis=el('div',{class:'pastilles'});
+  function maj(){
+    $$('button',robes).forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===etat.robe));
+    $$('button',tapis).forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===etat.tapis));
+    sauver();
+    if(st?.nom==='hero') {st.robe(etat.robe);st.tapis(etat.tapis);}
+  }
+  for(const [i,r] of ['bai','alezan','noir','gris','palomino','pie',...Object.values(RECOMPENSE)].entries()){
+    const o=ROBES.find(x=>x.id===r),g=i-5,ferme=g>0&&!valide(g);
+    const couleur=o.mode===3?'linear-gradient(120deg,#5b301b 50%,#f0ede6 50%)':'linear-gradient(120deg,'+o.b+' 62%,'+o.c+' 62%)';
+    robes.append(el('button',{class:'past'+(ferme?' ferme':''),'data-r':r,title:maj1(o.nom),
+      'aria-label':'Robe '+o.nom+(ferme?', Galop '+g+' requis':''),onclick(){
+        if(ferme){mot.textContent='Valide le Galop '+g+' pour gagner cette robe.';return;}
+        etat.robe=r;mot.textContent='Robe '+o.nom;maj();
+      }},el('i',{style:'background:'+couleur}),el('span',{html:ico('cadenas')})));
+  }
+  for(const [t,c] of TAPIS) tapis.append(el('button',{class:'past','data-c':c,title:t,'aria-label':'Tapis '+t,onclick(){
+    etat.tapis=c;mot.textContent='Tapis '+t;maj();
+  }},el('i',{style:'background:'+c})));
+  $$('button',robes).forEach(b=>b.setAttribute('aria-pressed',b.dataset.r===etat.robe));
+  $$('button',tapis).forEach(b=>b.setAttribute('aria-pressed',b.dataset.c===etat.tapis));
+  const e=suivi();
+  const stats=[[joursDeSuite()+' j','Série','feu'],[e.xp+' XP','Expérience','xp'],
+    [nivs.reduce((s,n)=>s+progression(n),0)+' / 56','Leçons','accueil'],[nivs.filter(valide).length+' / 7','Examens','examens']];
+  const badges=[['Premiers pas',Object.keys(e.jours).length>0,'Terminer une séance','pied'],
+     ['Sans faute',Object.values(e.acquis).includes(5),'Réussir une leçon à 5/5','etoile'],
+     ['Fidèle au poste',Object.keys(e.jours).some(j=>joursDeSuite(+j)>=3),'Apprendre 3 jours de suite','feu'],
+     ['En selle',nivs.some(valide),'Valider un examen blanc','examens']];
+  const contenu=el('div',{class:'colonne'},titreDePage('Mon écurie'),
+    el('div',{class:'mes-stats'},stats.map(([v,t,i])=>el('div',{class:'bloc'},ic(i),el('b',{},v),el('small',{},t)))),
+    el('section',{class:'bloc box-cheval'},vue,el('div',{},el('h2',{},'Mon cheval'),el('strong',{},'Robe'),robes,el('strong',{},'Tapis'),tapis,mot)),
+    el('h2',{},'Mes badges'),el('div',{class:'mes-stats'},badges.map(([titre,ok,t,i])=>el('div',{class:'bloc '+(ok?'obtenu':'verrouille')},
+      ic(i),el('strong',{},titre),el('small',{},ok?'Obtenu':t)))),
+    el('div',{class:'etapes'},btn('Objectif du jour',reglerObjectif,'cible','clair'),btn('Réinitialiser mes progrès',effacer,null,'discret')),
+    el('small',{},'Tes progrès sont enregistrés dans ce navigateur, sur ce site uniquement. ',
+     el('a',{href:'https://www.ffe.com/system/files/cavalier/documents/pdf/PROGRAMME_OFFICIEL_GALOPS_CAVALIER_1a7_PAR_MODULE.pdf'},'Programme de la FFE'),
+     '. Outil indépendant, sans affiliation à la fédération. Demande à ton enseignant de confirmer les points de cours.'));
+  montrer(vue,'hero',{vue:'ensemble'});
+  return contenu;
+}
+function effacer(){
+  const d=fenetre(el('h2',{},'Effacer mes progrès ?'),el('p',{},'Tes réponses, XP, badges et résultats seront effacés de ce navigateur. Cette action est définitive.'),
+    btn('Annuler',()=>d.close()),btn('Tout effacer',()=>{
+      etat.m={};etat.best={};etat.parfaits={};etat.ecole=lireEcole();etat.robe='bai';etat.tapis=TAPIS[0][1];sauver();d.close();route();
+    },null,'clair'));
+}
+function accueil(h){
+  const sections={accueil:()=>leChemin(etat.niv),ateliers:salles,reviser:listesRevisions,examens,ecurie,programme};
+  if(!Object.hasOwn(sections,h)) h='accueil';
+  const w=$('#accueil');
+  jeton++;
+  $('#app').hidden=true;$('#app').replaceChildren();app=null;w.hidden=false;
+  w.replaceChildren(enTete(h==='programme'?'accueil':h),el('main',{class:'principal'},sections[h]()));
+  scrollTo(0,0);
+  if(memoireSeule) $('.principal').prepend(el('p',{class:'alerte-memoire'},'Sauvegarde bloquée. Tes progrès restent disponibles sur cette page uniquement.'));
+}
+function route(){
+  const h=location.hash.slice(1);
+  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+  if(h!=='parcours') { run=null; touches=null; }
+  surTape=null;
+  if(st) st.battre.length=0;
+  $$('.fantome').forEach(x=>x.remove());
+  if(Object.hasOwn(AT,h)) return atelier(h);
+  if(h==='parcours') return parcours();
+  if(/^galop-[1-7]$/.test(h)) {
+    etat.niv=Number(h.at(-1));sauver();return accueil('accueil');
+  }
+  accueil(({galops:'examens',examen:'examens'})[h]||h);
+}
+addEventListener('hashchange',route);
+let jourInitial=dateLocale();
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden&&dateLocale()!==jourInitial){
+    jourInitial=dateLocale();
+    if(!$('#accueil').hidden&&!$('dialog[open]')) route();
+  }
+});
+route();
+pret3D.then(()=>{if(!$('#accueil').hidden&&sansGL()&&!$('dialog[open]')) route();}).catch(()=>{});
 

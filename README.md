@@ -1,44 +1,68 @@
-# PasseTonGalopDabord
+# Passe ton Galop d’abord
 
-*Tu veux sauter ? Passe ton Galop d'abord.*
+[**Jouer dans le navigateur**](https://tarraschk.github.io/PasseTonGalopDabord/)
 
-### ▶ [Jouer](https://tarraschk.github.io/PasseTonGalopDabord/)
+[![Pomelo au haras](icones/apercu.jpg)](https://tarraschk.github.io/PasseTonGalopDabord/)
 
-[![Un cheval et son cavalier au-dessus d'un oxer](icones/apercu.jpg)](https://tarraschk.github.io/PasseTonGalopDabord/)
+Du Galop 1 au Galop 7, révise en quelques minutes sur téléphone ou ordinateur. Tu peux choisir directement ton niveau et reprendre une leçon interrompue.
 
-Un jeu en 3D pour réviser la théorie des Galops d'équitation, du Galop 1 au Galop 7. Il se joue dans le navigateur, sur téléphone comme sur ordinateur, sans compte ni installation.
+## Comment ça marche
 
-## La règle du jeu
+- **Apprendre** rassemble huit leçons de cinq questions par Galop. Quatre bonnes réponses valident la leçon.
+- **Réviser** reprend les erreurs, puis espace les rappels après les réussites. Les intervalles passent à 1, 3, 7, 14 et 30 jours.
+- **Ateliers 3D** propose 19 thèmes. Repère les os, choisis un outil de pansage, équipe le cheval ou observe une allure temps par temps. Sans WebGL, le jeu adapte les leçons et propose 15 ateliers.
+- **Examens** propose un examen blanc par Galop. Un score de 16/20 débloque une robe dans ton écurie.
 
-1. **S'entraîner.** Dix obstacles : des parties du cheval et du matériel à trouver, à nommer ou à placer sur un modèle 3D, et des questions de théorie. Une erreur fait tomber une barre.
-2. **Passer l'examen.** Vingt questions, toutes du niveau choisi. Avec 16 bonnes réponses, le Galop est validé.
-3. **Sauter.** Chaque Galop validé ouvre un parcours d'obstacles et donne une robe au cheval. On touche l'écran (ou la barre d'espace) à la bonne distance ; une barre coûte 4 points, un refus aussi, et 20 points en cross.
+Choisis ton objectif quotidien de 10, 20 ou 40 XP en touchant le compteur. Retrouve tes badges et les robes de ton cheval en touchant ton avatar.
 
-Dix-neuf ateliers en 3D restent ouverts à tout moment : corps, selle, filet, licol, pied, pansage, robes, carrière, allures, squelette, muscles, mors, bride, protections, enrênements, obstacles, travail sur deux pistes, aplombs, et équiper le cheval.
+Le jeu fonctionne sans compte. Les progrès sont enregistrés dans le navigateur et conservés lors d’une mise à jour à la même adresse. Ils ne se synchronisent pas entre appareils ou sites. Une fois les ressources téléchargées et mises en cache, le jeu peut fonctionner hors connexion.
 
-## D'où viennent les questions
+## D’où viennent les questions ?
 
-Le découpage par niveau suit le [programme officiel des Galops 1 à 7](https://www.ffe.com/system/files/cavalier/documents/pdf/PROGRAMME_OFFICIEL_GALOPS_CAVALIER_1a7_PAR_MODULE.pdf). La fédération ne publie pas de liste de questions : celles du jeu ont été écrites à partir de ce programme, et n'ont pas encore été relues par un enseignant d'équitation. En cas de doute, ton moniteur a raison.
+Le découpage s’inspire du [programme officiel des Galops 1 à 7](https://www.ffe.com/system/files/cavalier/documents/pdf/PROGRAMME_OFFICIEL_GALOPS_CAVALIER_1a7_PAR_MODULE.pdf). Les questions du jeu restent à faire relire par un enseignant d’équitation. [Signaler une erreur](https://github.com/tarraschk/PasseTonGalopDabord/issues/new).
 
-Une erreur ? [Ouvre un ticket](https://github.com/tarraschk/PasseTonGalopDabord/issues/new).
+Le jeu est indépendant de la Fédération française d’équitation. Galop® est une marque de la FFE. Les examens du jeu ne délivrent aucun diplôme.
 
-## Pour modifier le jeu
+## Développement
 
-Le site est statique et ne dépend d'aucun service extérieur. Les progrès restent dans le navigateur du joueur, et le jeu fonctionne hors connexion après une première visite.
+Le site statique est prêt pour GitHub Pages à la racine du dépôt. Pour le tester, exécuter les commandes ci-dessous puis ouvrir [localhost](http://127.0.0.1:8000/).
 
 ```sh
-python3 -m http.server        # puis http://localhost:8000
-python3 assembler.py          # après une modification dans src/
+python3 assembler.py
+python3 -m http.server 8000 --bind 127.0.0.1
 ```
 
-| Dossier | Contenu |
+Modifier les sources dans `src/` puis relancer `python3 assembler.py`. Versionner ensemble les sources et les fichiers générés `index.html`, `style.css`, `jeu.js` et `sw.js`. La version du cache dépend du contenu des fichiers servis.
+
+| Sources | Rôle |
 | --- | --- |
-| `src/` | Le code et les textes. `quiz.js` et `haut.js` contiennent les questions, `data.js` et `data2.js` les parties et les définitions, `saut.js` les parcours d'obstacles, `scene.js` la 3D, `app.js` les écrans |
-| `index.html`, `style.css`, `jeu.js`, `sw.js` | Produits par `assembler.py` : ne pas les modifier à la main |
-| `modeles/` | Les maillages 3D |
-| `sculpture/` | Les scripts Python qui fabriquent ces maillages (numpy, scipy, scikit-image, fast-simplification). Par exemple `python3 sculpture/cavalier.py` |
-| `lib/`, `polices/` | three.js 0.170 (licence MIT) et Sofia Sans (licence SIL OFL 1.1) |
+| `ecole.js` et `ecole.css` | Accueil, navigation, parcours et écurie |
+| `lecons.js` et `progres.js` | Composition des séances, progression et rappels |
+| `data.js`, `data2.js`, `quiz.js` et `haut.js` | Repères, définitions et banque de questions |
+| `app.js`, `scene.js`, `pansage.js` et `secours.js` | Interactions, rendu, soins et mode sans WebGL |
 
-## Mentions
+### Tests
 
-Jeu indépendant, non affilié à la Fédération française d'équitation. Galop® est une marque de la FFE, citée ici pour dire à quoi le jeu prépare. Un Galop validé dans le jeu ne donne aucun diplôme.
+```sh
+python3 -m pip install playwright
+python3 -m playwright install chromium
+python3 tests/lecons.py
+python3 tests/autres.py
+for suite in progres ateliers squelette; do
+  python3 "tests/$suite.py"
+  SANS_WEBGL=1 python3 "tests/$suite.py"
+done
+```
+
+La variable `CHROMIUM` permet de choisir un exécutable local. Les tests travaillent sur des copies temporaires.
+
+### Modèles et décor
+
+Les maillages chargés par le jeu sont dans `modeles/`. Les scripts de `sculpture/` permettent notamment de créer une scène Blender modifiable et de rendre le panorama. La scène Blender ne se synchronise pas automatiquement avec les maillages du jeu.
+
+```sh
+blender -b -t 4 --factory-startup -P sculpture/haras.py -- ../rendus atelier
+blender -b -t 4 --factory-startup -P sculpture/haras.py -- ../rendus panorama
+```
+
+Les bibliothèques et polices sont locales. Three.js 0.170 est sous licence MIT et Sofia Sans sous licence SIL OFL 1.1.
