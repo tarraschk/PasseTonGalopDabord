@@ -157,7 +157,11 @@ def verifier(page):
     attendre("document.querySelector('.prairie')")
     cliquer('.prairie button')
     attendre("__t.run?.exam && __t.run.qs.length===20")
-    terminer(range(4))
+    # La séance mélange théorie et images. Simuler les erreurs sur quatre QCM,
+    # les gestes des ateliers étant toujours exécutés correctement ici.
+    erreurs = js("__t.run.qs.flatMap((q,i)=>q.k==='qcm'?[i]:[]).slice(0,4)")
+    assert len(erreurs) == 4
+    terminer(erreurs)
     assert js("__t.valide(1) && __t.etat.best.examen1===4 && __t.suivi().xp===232")
     cliquer('.fin .actions button', 'Voir mon écurie')
     attendre("document.querySelector('[data-r=chocolat]')")

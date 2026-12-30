@@ -7,8 +7,14 @@ const IC = { retour: '<path d="M15 5l-7 7 7 7"/>', fermer: '<path d="M6 6l12 12M
 const ico = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
 const melange = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const maj1 = s => s[0].toUpperCase() + s.slice(1), hach = s => { let h = 5381; for (const c of s) h = (h * 33 ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
-QCM.forEach(q => q.id = 'q:' + hach(q[2])); ORAL.forEach(q => q.id = 'o:' + hach(q[2]));
-const QC = Object.fromEntries([...QCM, ...ORAL].map(q => [q.id, q]));
+const QC = Object.create(null);
+function inscrire(q, id = q[6] || 'q:' + hach(q[2])) {
+  if (QC[id]) throw Error('Identifiant en double ' + id);
+  if (Array.isArray(q[3]) && q[3].length !== q[4].length) throw Error('QCM déséquilibré ' + id);
+  q.id = id;
+  QC[id] = q;
+}
+for (const q of QCM) inscrire(q);
 
 // ---------- état et progrès
 const CLE = 'passe-ton-galop-dabord', TAPIS = [['moutarde', '#dba019'], ['cerise', '#c3203c'], ['bleu roi', '#2450c4'], ['prune', '#6b2f6a'], ['sapin', '#1f6148']];
@@ -49,7 +55,15 @@ const boite = id => (etat.m[id] || [0])[0], acquis = ids => ids.filter(i => boit
 // un Galop est validé avec 16 bonnes réponses sur 20 à l'examen ; il donne une robe
 const ADMIS = 16, RECOMPENSE = { 1: 'chocolat', 2: 'cafe-au-lait', 3: 'souris', 4: 'isabelle', 5: 'creme', 6: 'tachete', 7: 'blanc' };
 const noteDe = n => etat.best['examen' + n] == null ? null : 20 - etat.best['examen' + n], valide = n => (noteDe(n) ?? 0) >= ADMIS;
-const tirer = (ids, n) => melange(ids).map(i => [i, boite(i) + Math.random() * 1.6 - (etat.m[i] ? 0 : .4)]).sort((a, b) => a[1] - b[1]).slice(0, n).map(x => x[0]);
+// Priorité aux notions inédites, puis aux moins vues et aux plus anciennes.
+// Les erreurs ont leur propre file de révision, sans délai.
+function tirer(ids, n) {
+  const rang = id => etat.m[id] || [0, 0, 0];
+  return melange(ids).sort((a,b) => {
+    const x = rang(a), y = rang(b);
+    return x[1]-y[1] || x[2]-y[2] || x[0]-y[0];
+  }).slice(0,n);
+}
 
 // ---------- ateliers
 const AT = {
@@ -65,7 +79,7 @@ const filtreAtelier = {};
 const niveau = a => Math.max(filtreAtelier[a] || etat.niv, plancher(a)), parts = (a, n = niveau(a)) => AT[a].l.filter(p => p.g <= n);
 const robesDe = n => ROBES.filter(r => r.g <= n), marquesDe = n => MARQUES.filter(m => m.g <= n), figsDe = n => FIGURES.filter(f => f.g <= n), alluresDe = n => ALLURES.filter(f => f.g <= n), equipDe = n => EQUIPER.filter(e => e.g <= Math.max(2, n));
 function idsAtelier(a, n = niveau(a), pile = false) { const f = x => pile ? x.g === n : x.g <= n; if (AT[a].l) return AT[a].l.filter(f).map(p => a + ':' + p.id); if (a === 'robes') return [...ROBES, ...MARQUES].filter(f).map(r => 'robes:' + r.id); if (a === 'carriere') return [...(pile ? n === 5 : n >= 2) ? Object.keys(LETTRES).map(l => 'carriere:' + l) : [], ...FIGURES.filter(f).map(x => 'carriere:' + x.id)]; if (a === 'allures') return ALLURES.filter(f).map(x => 'allures:' + x.id); return EQUIPER.filter(e => pile ? e.g === n : e.g <= Math.max(2, n)).map(e => 'equiper:' + e.id); }
-const idsGalop = n => [...Object.keys(AT).flatMap(a => idsAtelier(a, n, true)), ...[...QCM, ...ORAL].filter(q => q[0] === n).map(q => q.id)];
+const idsGalop = n => [...vues3D.flatMap(a => idsAtelier(a, n, true)), ...QCM.filter(q => q[0] === n).map(q => q.id)];
 const perche = (a, b, l) => `<div class="perche" role="img" aria-label="${l || a + ' acquis sur ' + b}"><i style="width:${b ? Math.round(a / b * 100) : 0}%"></i></div>`;
 
 // ---------- 3D
@@ -282,7 +296,10 @@ const cles = (a, n = niveau(a)) => parts(a, n).map(p => p.id), P_ = (a, id) => A
 const melangeur = (a, p, n) => { const chev = q => p.z ? q.z.some(z => p.z.includes(z)) : q.m.some(m => p.m.includes(m)) && !(p.f && q.f); let c = AT[a].l.filter(q => q !== p && q.nom !== p.nom && q.g <= Math.max(n, plancher(a)) && !chev(q)); if (c.length < 3) c = AT[a].l.filter(q => q !== p && q.nom !== p.nom && !chev(q)); const pr = melange(c.filter(q => q.v === p.v)); c = [...pr.slice(0, 3), ...melange(c.filter(q => !pr.includes(q)))]; return melange([p, ...c.slice(0, 3)]).map(q => q.id); };
 const qTrouver = (a, id) => ({ k: 'trouver', a, p: id, id: a + ':' + id }), qNommer = (a, id, n) => ({ k: 'nommer', a, p: id, c: melangeur(a, P_(a, id), n), id: a + ':' + id });
 const quatre = (l, x) => melange([x, ...melange(l.filter(y => y !== x)).slice(0, 3)]).map(y => y.id);
-const qQcm = q => Array.isArray(q[3]) ? { k: 'multi', q: q.id, o: melange([...q[3], ...q[4]].map((_, i) => i)), id: q.id } : { k: 'qcm', q: q.id, o: melange([0, 1, 2, 3]), id: q.id };
+function qQcm(q) {
+  const multi = Array.isArray(q[3]), total = (multi ? q[3].length : 1) + q[4].length;
+  return { k: multi ? 'multi' : 'qcm', q: q.id, o: melange(Array.from({length:total}, (_, i) => i)), id:q.id };
+}
 const qRobe = (r, n) => ({ k: 'robe', r: r.id, c: quatre(ROBES.filter(x => x.g <= Math.max(n, 2)), r), id: 'robes:' + r.id }), qMarque = m => ({ k: 'marque', m: m.id, r: melange(['bai', 'alezan', 'noir'])[0], c: quatre(MARQUES, m), id: 'robes:' + m.id });
 const qFigure = f => ({ k: 'figure', f: f.id, c: quatre(FIGURES, f), id: 'carriere:' + f.id }), qLettre = l => ({ k: 'lettre', l, id: 'carriere:' + l }), qAllure = (x, n) => ({ k: 'allure', al: x.id, c: quatre(ALLURES.filter(y => y.g <= Math.max(4, n)), x), id: 'allures:' + x.id }), qOrdre = x => ({ k: 'ordre', al: x.id, id: 'allures:' + x.id });
 const proches = (a, id, n) => { const p = P_(a, id), l = AT[a].l.filter(q => q !== p), pr = melange(l.filter(q => a !== 'aplombs' || q.v === p.v)); return melange([p, ...pr.slice(0, 3)]).map(q => q.id); }, qAplomb = id => ({ k: 'aplomb', a: 'aplombs', p: id, c: proches('aplombs', id), id: 'aplombs:' + id }), qPiste = id => ({ k: 'piste', a: 'pistes', p: id, c: proches('pistes', id), id: 'pistes:' + id }), qRegler = id => ({ k: 'regler', a: 'pistes', p: id, id: 'pistes:' + id });
@@ -302,27 +319,59 @@ function serie(a, m) { const n = niveau(a);
 // une notion devient une question ; b alterne « trouver » et « nommer »
 function faire(i, n, b) { const a = i.slice(0, i.indexOf(':')), x = i.slice(i.indexOf(':') + 1);
   if (a === 'robes') { const r = ROBES.find(q => q.id === x); return r ? qRobe(r, n) : qMarque(MARQUES.find(q => q.id === x)); }
-  if (a === 'carriere') return LETTRES[x] ? x === 'A' ? null : qLettre(x) : qFigure(FIGURES.find(f => f.id === x));
+  if (a === 'carriere') return LETTRES[x] ? qLettre(x) : qFigure(FIGURES.find(f => f.id === x));
   if (a === 'allures') { const l = ALLURES.find(q => q.id === x); return b ? qOrdre(l) : qAllure(l, n); }
   if (a === 'aplombs') return qAplomb(x); if (a === 'pistes') return b ? qRegler(x) : qPiste(x); return a === 'equiper' ? null : b && !AT[a].seul ? qTrouver(a, x) : qNommer(a, x, n); }
 // tire nb notions en variant les ateliers, puis complète s'il en manque
 function piocher(pool, n, nb) { const l = tirer([...new Set(pool)], pool.length), out = [], reste = [], vus = {}; for (const i of l) { const a = i.slice(0, i.indexOf(':')); if ((vus[a] = (vus[a] || 0) + 1) > Math.ceil(nb / 3)) { reste.push(i); continue; } if (out.length < nb) { const q = faire(i, n, out.length % 2); if (q) out.push(q); } }
   for (const i of reste) if (out.length < nb) { const q = faire(i, n, out.length % 2); if (q) out.push(q); } return out.sort((p, q) => (p.a || p.k).localeCompare(q.a || q.k)); }
 const vues3D = Object.keys(AT).filter(a => a !== 'equiper'), pile3D = n => vues3D.filter(a => !sansGL() || !ateliersGL.has(a)).flatMap(a => idsAtelier(a, n, true));
-// le niveau demandé, et rien d'autre
-const trois = (n, nb) => piocher(pile3D(n), n, nb);
-const theorie = (n, nb) => { const l = QCM.filter(q => q[0] === n); return tirer(l.map(q => q.id), nb).map(i => qQcm(QC[i])); };
-const oraux = (n, nb) => tirer(ORAL.filter(q => q[0] === n).map(q => q.id), nb).map(i => ({ k: 'oral', q: i, id: i }));
-// quelques rappels des deux Galops précédents, signalés comme tels
-const rappels = (n, nb) => n < 2 ? [] : piocher([...pile3D(n - 1), ...(n > 2 ? pile3D(n - 2) : [])], n, nb);
-function parcoursMixte(n) { const t = trois(n, n < 4 ? 5 : 4), o = oraux(n, 1), r = rappels(n, n < 4 ? 2 : 1); return [...t, ...theorie(n, 10 - t.length - o.length - r.length), ...o, ...r]; }
-function examen(n) { const t = trois(n, n < 4 ? 10 : 8), o = oraux(n, 3); return [...theorie(n, 20 - t.length - o.length), ...t, ...o]; }
+// Une courte mémoire par activité évite de retrouver les mêmes cartes
+// en relançant une séance. Si le thème est petit, compléter avec de l’écrit.
+function nouvelleSerie(cle, composer) {
+  const historique = suivi().precedentes, vus = new Set(historique[cle] || []);
+  const serie = composer(ids => ids.filter(id => !vus.has(id)));
+  historique[cle] = serie.map(q => q.id);
+  return serie;
+}
+const ecritsDuGalop = n => QCM.filter(q => q[0] === n).map(q => q.id);
+const estMultiple = id => Array.isArray(QC[id][3]);
+const ecrits = (ids, nb) => tirer(ids, nb).map(id => qQcm(QC[id]));
+function theorie(n, nb) {
+  return nouvelleSerie('theorie'+n, nouveaux => ecrits(nouveaux(ecritsDuGalop(n)), nb));
+}
+function choixMultiples(n) {
+  return nouvelleSerie('multiple'+n, nouveaux => ecrits(nouveaux(ecritsDuGalop(n).filter(estMultiple)), 5));
+}
+function trois(n, nb) {
+  return nouvelleSerie('trois'+n, nouveaux => {
+    const pool = pile3D(n);
+    const frais = nouveaux(pool);
+    return piocher(frais.length >= nb ? frais : pool, n, nb);
+  });
+}
+function combiner(n, cle, taille, limite3D, nbRappels=0) {
+  return nouvelleSerie(cle+n, nouveaux => {
+    const visuels = piocher(nouveaux(pile3D(n)), n, limite3D);
+    const rappels = n < 2 || !nbRappels ? [] : piocher(nouveaux([
+      ...pile3D(n-1), ...(n > 2 ? pile3D(n-2) : [])
+    ]), n, nbRappels);
+    const pool = nouveaux(ecritsDuGalop(n));
+    const multiples = ecrits(pool.filter(estMultiple), taille === 20 ? 2 : taille === 10 ? 1 : 0);
+    const libres = pool.filter(id => !multiples.some(q => q.id === id));
+    const simples = ecrits(libres, taille - visuels.length - rappels.length - multiples.length);
+    return [...melange([...simples, ...multiples, ...visuels]), ...rappels];
+  });
+}
+const parcoursMixte = n => combiner(n, 'mixte', 10, 4, 1);
+const examen = n => combiner(n, 'examen', 20, 8);
+const quizExpress = n => combiner(n, 'express', 5, 2);
 // Galop et thème d'une question
 function origine(q) { if (QC[q.q]) return [QC[q.q][0], QC[q.q][1]]; if (q.k === 'lettre' || q.k === 'lettres') return [5, AT.carriere.t]; if (q.p) return [P_(q.a, q.p).g, AT[q.a].t]; const l = { robe: [ROBES, q.r, 'robes'], composer: [ROBES, q.r, 'robes'], marque: [MARQUES, q.m, 'robes'], figure: [FIGURES, q.f, 'carriere'], allure: [ALLURES, q.al, 'allures'], ordre: [ALLURES, q.al, 'allures'] }[q.k]; return l ? [l[0].find(x => x.id === l[1]).g, AT[l[2]].t] : null; }
 
 // ====================================================================== PARCOURS : déroulement
 let run = null; const total = r => r.qs.reduce((s, q) => s + (q.n || 1), 0);
-function lancer(qs, titre, retour, cle, exam, options={}) { if (!qs?.length) return; const m = /^(mixte|examen|trois|theorie|oral)(\d)/.exec(cle || ''); run = { qs, titre, retour, cle, exam: !!exam, niv: m ? +m[2] : 0, i: 0, res: [], err: [], ...options }; aller('parcours'); }
+function lancer(qs, titre, retour, cle, exam, options={}) { if (!qs?.length) return; const m = /^(mixte|examen|trois|theorie|multiple)(\d)/.exec(cle || ''); run = { qs, titre, retour, cle, exam: !!exam, niv: m ? +m[2] : 0, i: 0, res: [], err: [], ...options }; aller('parcours'); }
 
 function progressionQuiz() {
   const t=total(run);
@@ -330,8 +379,8 @@ function progressionQuiz() {
     'aria-valuemin':0,'aria-valuemax':t,'aria-valuenow':run.res.length},
     Array.from({length:t},(_,i)=>el('i',{class:run.res[i]===1?'bon':run.res[i]===0?'erreur':i===run.res.length?'ici':''})));
 }
-let touches = null; addEventListener('keydown', e => { if (!touches || e.repeat || e.target.matches('input,select') || $('.panneau[inert]')) return; if (e.key === 'Enter' && $('.suite .btn') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('.suite .btn').click(); } else if (/^[1-4]$/.test(e.key)) $$('.choix button')[e.key - 1]?.click(); });
-function parcours() { if (!run) return aller('accueil', true); if (run.i >= run.qs.length) return bilan(); const q = run.qs[run.i], txt = ['qcm', 'multi', 'oral'].includes(q.k), m = page('app' + (txt ? ' texte' : '')), vue = el('div', { class: 'vue' }), pan = el('div', { class: 'panneau' }); touches = true;
+let touches = null; addEventListener('keydown', e => { if (!touches || e.repeat || e.target.matches('input,select') || $('.panneau[inert]')) return; if (e.key === 'Enter' && $('.suite .btn') && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); $('.suite .btn').click(); } else if (/^[1-9]$/.test(e.key)) $$('.choix button')[e.key - 1]?.click(); });
+function parcours() { if (!run) return aller('accueil', true); if (run.i >= run.qs.length) return bilan(); const q = run.qs[run.i], txt = ['qcm', 'multi'].includes(q.k), m = page('app' + (txt ? ' texte' : '')), vue = el('div', { class: 'vue' }), pan = el('div', { class: 'panneau' }); touches = true;
   m.append(el('div', { class: 'barre' }, el('button', { class: 'ico', 'aria-label': 'Quitter la séance', onclick: () => { const r = run.retour; run = null; aller(r === 'equiper' ? 'ateliers' : r); }, html: ico('fermer') }), progressionQuiz(), el('span', { style: 'font-weight:700;min-width:44px;text-align:right' }, compte())), vue, pan);
   const o = origine(q); if (o) pan.append(el('p', { class: 'niveau' }, el('b', {}, run.niv && o[0] < run.niv ? `Rappel du Galop ${o[0]}` : `Galop ${o[0]}`), ` · ${o[1]}`)); // Les consignes restent visibles pendant le chargement, mais une question
   // visuelle ne peut pas être validée avant l'apparition de son modèle.
@@ -358,9 +407,9 @@ function suite(ok, titre, texte, pan) {
   carte.scrollIntoView({block:'nearest'});
   memoriserLecon(r);
 }
-const enonce = q => ({ soin:()=>q.titre, trouver: () => 'Trouver ' + P_(q.a, q.p).nom, nommer: () => 'Nommer ' + P_(q.a, q.p).nom, qcm: () => QC[q.q][2], multi: () => QC[q.q][2], oral: () => QC[q.q][2], aplomb: () => 'Reconnaître un défaut d\'aplomb', piste: () => 'Reconnaître un mouvement', regler: () => 'Régler ' + P_(q.a, q.p).nom, robe: () => 'Reconnaître une robe', marque: () => 'Nommer une marque blanche', composer: () => 'Composer une robe', figure: () => 'Reconnaître une figure', lettre: () => 'Placer la lettre ' + q.l, allure: () => 'Reconnaître une allure', ordre: () => 'Le poser des pieds : ' + ALLURES.find(x => x.id === q.al).nom, placer: () => 'Placer ' + (q.e ? P_(q.a, q.e).nom : 'les plaques'), equiper: () => 'Équiper le cheval' })[q.k]?.() || '';
+const enonce = q => ({ soin:()=>q.titre, trouver: () => 'Trouver ' + P_(q.a, q.p).nom, nommer: () => 'Nommer ' + P_(q.a, q.p).nom, qcm: () => QC[q.q][2], multi: () => QC[q.q][2], aplomb: () => 'Reconnaître un défaut d\'aplomb', piste: () => 'Reconnaître un mouvement', regler: () => 'Régler ' + P_(q.a, q.p).nom, robe: () => 'Reconnaître une robe', marque: () => 'Nommer une marque blanche', composer: () => 'Composer une robe', figure: () => 'Reconnaître une figure', lettre: () => 'Placer la lettre ' + q.l, allure: () => 'Reconnaître une allure', ordre: () => 'Le poser des pieds : ' + ALLURES.find(x => x.id === q.al).nom, placer: () => 'Placer ' + (q.e ? P_(q.a, q.e).nom : 'les plaques'), equiper: () => 'Équiper le cheval' })[q.k]?.() || '';
 const nomDef = q => { const p = P_(q.a, q.p); return maj1(p.nom) + '. ' + p.def; };
-const solution = q => ({ soin:()=>q.reponse, aplomb: () => nomDef(q), piste: () => nomDef(q), regler: () => P_(q.a, q.p).def, trouver: () => P_(q.a, q.p).def, nommer: () => P_(q.a, q.p).def, qcm: () => QC[q.q][3], multi: () => QC[q.q][3].join('. ') + '.', oral: () => QC[q.q][3].join('. ') + '.', robe: () => { const r = ROBES.find(x => x.id === q.r); return maj1(r.nom) + '. ' + r.def; }, marque: () => { const r = MARQUES.find(x => x.id === q.m); return maj1(r.nom) + '. ' + r.def; }, figure: () => { const r = FIGURES.find(x => x.id === q.f); return maj1(r.nom) + '. ' + r.def; }, lettre: () => 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', allure: () => ALLURES.find(x => x.id === q.al).def, ordre: () => ALLURES.find(x => x.id === q.al).temps.map((t, i) => `${i + 1}. ${t.map(p => PIEDS[p]).join(' et ')}`).join(', '), composer: () => ROBES.find(x => x.id === q.r).def, placer: () => q.e ? P_(q.a, q.e).def : '', equiper: () => q.t || '' })[q.k]?.() || '';
+const solution = q => ({ soin:()=>q.reponse, aplomb: () => nomDef(q), piste: () => nomDef(q), regler: () => P_(q.a, q.p).def, trouver: () => P_(q.a, q.p).def, nommer: () => P_(q.a, q.p).def, qcm: () => QC[q.q][3], multi: () => QC[q.q][3].join('. ') + '.', robe: () => { const r = ROBES.find(x => x.id === q.r); return maj1(r.nom) + '. ' + r.def; }, marque: () => { const r = MARQUES.find(x => x.id === q.m); return maj1(r.nom) + '. ' + r.def; }, figure: () => { const r = FIGURES.find(x => x.id === q.f); return maj1(r.nom) + '. ' + r.def; }, lettre: () => 'Dans l\'ordre à main droite : A, K, E, H, C, M, B, F.', allure: () => ALLURES.find(x => x.id === q.al).def, ordre: () => ALLURES.find(x => x.id === q.al).temps.map((t, i) => `${i + 1}. ${t.map(p => PIEDS[p]).join(' et ')}`).join(', '), composer: () => ROBES.find(x => x.id === q.r).def, placer: () => q.e ? P_(q.a, q.e).def : '', equiper: () => q.t || '' })[q.k]?.() || '';
 // quatre plaques à choisir
 function choix(q, pan, opts, bon, fini) { const box = el('div', { class: 'choix' }, opts.map(o => el('button', { class: 'plaque', 'data-o': o.id, onclick() { $$('button', box).forEach(b => { b.disabled = true; if (b.dataset.o === bon) b.classList.add('juste'); }); const ok = o.id === bon; if (!ok) this.classList.add('faux'); fini(ok, o); } }, maj1(o.nom)))); pan.append(box); return box; }
 const titreQ = (t, s) => el('div', { class: 'enonce' }, el('h2', {}, t), s && el('small', {}, s));
@@ -378,12 +427,50 @@ const jeu = {
     preparer(q.a, p, 0);
     if (!['protections', 'obstacles'].includes(q.a)) st.allumer(p);
     requestAnimationFrame(() => { if (pan.isConnected) boutons.forEach(b => b.disabled = false); }); },
-  async qcm(q, vue, pan) { const x = QC[q.q], r = [x[3], ...x[4]]; const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', onclick() { $$('button', box).forEach((b, k) => { b.disabled = true; if (q.o[k] === 0) b.classList.add('juste'); }); if (i) this.classList.add('faux'); repondre(q, !i, null, x[5], pan); } }, maj1(r[i])))); pan.append(titreQ(x[2]), box);  },
-  async multi(q, vue, pan) { const x = QC[q.q], r = [...x[3], ...x[4]], nb = x[3].length, mis = new Set(); const val = el('button', { class: 'btn', disabled: true, onclick() { let ok = true; $$('button', box).forEach((b, k) => { const i = q.o[k], bon = i < nb, pris = mis.has(i); b.disabled = true; if (bon) b.classList.add('juste'); else if (pris) b.classList.add('faux'); if (bon !== pris) ok = false; }); val.remove(); const oubli = x[3].filter((_, i) => !mis.has(i)).length; repondre(q, ok, null, (oubli && !ok ? `${oubli > 1 ? oubli + ' réponses oubliées' : 'Une réponse oubliée'}. ` : '') + x[5], pan); } }, 'Valider');
-    const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', 'aria-pressed': 'false', onclick() { mis.has(i) ? mis.delete(i) : mis.add(i); this.setAttribute('aria-pressed', mis.has(i)); val.disabled = !mis.size; } }, el('span', {}, r[i])))); pan.append(titreQ(x[2], 'Coche toutes les bonnes réponses.'), box, val);  },
-  // comme devant l'enseignant : on répond à voix haute, puis on se corrige avec les points attendus
-  async oral(q, vue, pan) { const x = QC[q.q], pts = x[3], dit = new Set(), seuil = Math.ceil(pts.length * .7); const voir = el('button', { class: 'btn', onclick() { voir.remove(); aide.textContent = 'Coche ce que tu as dit.'; const box = el('div', { class: 'choix long' }, pts.map((p, i) => el('button', { class: 'rep', 'aria-pressed': 'false', onclick() { dit.has(i) ? dit.delete(i) : dit.add(i); this.setAttribute('aria-pressed', dit.has(i)); } }, el('span', {}, p)))), val = el('button', { class: 'btn', onclick() { $$('button', box).forEach((b, i) => { b.disabled = true; if (dit.has(i)) b.classList.add('juste'); }); val.remove(); const ok = dit.size >= seuil; repondre(q, ok, null, `${dit.size} point${dit.size > 1 ? 's' : ''} sur ${pts.length}. ${dit.size === pts.length ? 'Tu as cité tous les points.' : ok ? 'Relis ceux qui manquent.' : `Il en faut au moins ${seuil}.`}`, pan); } }, 'Valider'); pan.append(box, val); } }, 'Voir les points attendus'), aide = el('small', {}, 'À l\'oral : réponds à voix haute, comme devant ton moniteur.');
-    const t = titreQ(x[2]); t.append(aide); pan.append(t, voir);  },
+  async qcm(q, vue, pan) { const x = QC[q.q], r = [x[3], ...x[4]]; const box = el('div', { class: 'choix long' }, q.o.map(i => el('button', { class: 'rep', onclick() { $$('button', box).forEach((b, k) => { b.disabled = true; if (q.o[k] === 0) b.classList.add('juste'); }); if (i) this.classList.add('faux'); repondre(q, !i, null, x[5], pan); } }, maj1(r[i])))); pan.append(titreQ(x[2], 'Choisis une seule réponse.'), box);  },
+  async multi(q, vue, pan) {
+    const [, , question, bonnes, fausses, explication] = QC[q.q];
+    const choix = [...bonnes, ...fausses], cible = bonnes.length, coches = new Set();
+    const titre = titreQ(question, `Coche les ${cible} bonnes réponses parmi ${choix.length}.`);
+    const compteur = el('span', {class:'compteur', role:'status'});
+    const valider = el('button', {class:'btn', disabled:true, onclick() {
+      if (coches.size !== cible) return;
+      const oublis = bonnes.filter((_,i) => !coches.has(i));
+      boutons.forEach((b,k) => {
+        const i = q.o[k], juste = i < cible;
+        b.disabled = true;
+        b.removeAttribute('aria-disabled');
+        if (juste) b.classList.add('juste');
+        else if (coches.has(i)) b.classList.add('faux');
+        const mention = juste ? (coches.has(i) ? 'Bonne réponse' : 'Réponse oubliée') : coches.has(i) ? 'Réponse incorrecte' : '';
+        if (mention) b.append(el('small',{},mention));
+      });
+      barre.remove();
+      repondre(q, !oublis.length, null, explication, pan);
+    }}, 'Valider');
+    const barre = el('div', {class:'validation'}, compteur, valider);
+    function actualiser() {
+      const plein = coches.size === cible;
+      valider.disabled = !plein;
+      compteur.textContent = `${coches.size} / ${cible} · ${plein ? 'Prêt à valider' : 'Sélection en cours'}`;
+      boutons.forEach((b,k) => {
+        const pris = coches.has(q.o[k]);
+        b.setAttribute('aria-pressed', pris);
+        b.setAttribute('aria-disabled', plein && !pris);
+      });
+    }
+    const boutons = q.o.map(i => el('button', {class:'rep', onclick() {
+      if (coches.has(i)) coches.delete(i);
+      else if (coches.size < cible) coches.add(i);
+      else {
+        compteur.textContent = `${cible} / ${cible} · Décoche un choix pour le remplacer.`;
+        return;
+      }
+      actualiser();
+    }}, el('span', {}, choix[i])));
+    actualiser();
+    pan.append(titre, el('div', {class:'choix long multiple'}, boutons), barre);
+  },
   async aplomb(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Quel est ce défaut d\'aplomb ?', VUE_AP[p.v] + '.')); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => repondre(q, ok, ok ? null : `C’est ${p.nom}`, p.def, pan, ok ? 3000 : 0)); if (await montrer(vue, 'aplombs', { vue: p.v })) { st.robe('alezan'); st.aplomb(p.d); st.plomb(p.v); st.voir(p.v, 0); } },
   async piste(q, vue, pan) { const p = P_(q.a, q.p); pan.append(titreQ('Quel est ce mouvement ?', 'Traces jaunes : antérieurs. Bleues : postérieurs.')); choix(q, pan, q.c.map(i => P_(q.a, i)), q.p, ok => repondre(q, ok, ok ? null : `C'est ${p.nom}`, p.def, pan, ok ? 4200 : 0)); if (await montrer(vue, 'pistes')) { vue.append(vuesPiste()); st.marcheDeCote(p); } },
   // on règle soi-même l'orientation et l'incurvation, puis on compare
@@ -603,12 +690,12 @@ const bouton = (t, f, clair) => el('button', { class: 'btn' + (clair ? ' clair' 
 // ====================================================================== PAGE D'UN GALOP
 const RESUME = { 1: 'Le cheval, la selle, le filet, le licol, les robes de base et la sécurité.', 2: 'Les membres, le pansage, les figures, les logements et l\'alimentation.', 3: 'Le détail du corps, le sabot, les marques, le pas et le trot.', 4: 'Le galop, la santé, l\'identification et les protections.', 5: 'Le squelette, l\'apprentissage, la digestion et la cession à la jambe.', 6: 'Le pied et la ferrure, les maladies, les allures et le cross.', 7: 'L\'épaule en dedans, la bride, les aplombs et le rationnement.' };
 const PROG = { 1: [['Principales parties du cheval', 'cheval'], ['Parties de la selle', 'selle'], ['Parties du filet', 'filet'], ['Parties du licol', 'licol'], ['Robes de base : noir, alezan, bai', 'robes'], ['Les trois allures', 'q'], ['Expressions et postures du cheval', 'q'], ['Règles de sécurité, à pied et à cheval', 'q'], ['Aides naturelles et artificielles', 'q'], ['Le club, la licence, la fédération', 'q']],
-  2: [['Parties des membres : genou, jarret, canon, boulet, paturon, couronne', 'cheval'], ['Autres robes : blanc, gris, crème, chocolat, pie, tacheté', 'robes'], ['Figures : cercle, volte, diagonale, doubler', 'carriere'], ['Étrille, bouchon, brosse douce, cure-pied', 'pansage'], ['Seller et mettre un filet', 'equiper'], ['Circulation en manège et en carrière', 'q'], ['Les cinq sens et la vie en groupe', 'q'], ['Alimentation, bouche et besoins en eau', 'q'], ['Logements : pré, paddock, stabulation, box, stalle', 'q'], ['Aides pour avancer', 'q'], ['Trois races et les activités de ton club', '']],
+  2: [['Parties des membres : genou, jarret, canon, boulet, paturon, couronne', 'cheval'], ['Autres robes : blanc, gris, crème, chocolat, pie, tacheté', 'robes'], ['Figures : cercle, volte, diagonale, doubler', 'carriere'], ['Étrille, bouchon, brosse douce, cure-pied', 'pansage'], ['Seller et mettre un filet', 'equiper'], ['Circulation en manège et en carrière', 'q'], ['Les cinq sens et la vie en groupe', 'q'], ['Alimentation, bouche et besoins en eau', 'q'], ['Logements : pré, paddock, stabulation, box, stalle', 'q'], ['Aides pour avancer', 'q'], ['Races de chevaux et activités équestres', 'q']],
   3: [['Parties extérieures du cheval', 'cheval'], ['Parties du sabot', 'pied'], ['Isabelle, souris, alezan brûlé, café au lait, palomino, et marques blanches', 'robes'], ['Demi-volte et demi-volte renversée', 'carriere'], ['Mécanisme du pas et du trot', 'allures'], ['Réglage du harnachement', 'selle'], ['Trot enlevé, assiette, aides pour tourner et pour le galop', 'q'], ['Abord d\'un obstacle', 'q'], ['Ferrure et entretien des pieds', 'q'], ['Litières, troupeau, activités naturelles', 'q'], ['Races de poneys et de chevaux, disciplines', 'q']],
   4: [['Mécanisme du galop, à droite et à gauche', 'allures'], ['Protections de travail et de transport', 'protections'], ['Température, rythme cardiaque, signes de maladie', 'q'], ['Vaccins, vermifuges', 'q'], ['Identification et livret', 'q'], ['Familles d\'aliments, plantes toxiques', 'q'], ['Conséquences de la vie domestique', 'q'], ['Pli et incurvation, posture à l\'obstacle', 'q'], ['Sécurité en extérieur', 'q'], ['Mors de filet usuels', 'mors']],
-  5: [['Cession à la jambe', 'pistes'], ['Principales parties du squelette', 'squelette'], ['Principaux groupes musculaires', 'muscles'], ['Obstacles de CSO', 'obstacles'], ['Principaux mors de filet', 'mors'], ['Lettres de la carrière', 'carriere'], ['Belle-face, ladre, types de pie', 'robes'], ['Bandes de repos', 'protections'], ['Transitions : qualités et défauts', 'q'], ['Habituation, renforcements, punition', 'q'], ['Digestion', 'q'], ['Numéro SIRE, puce, listes de concours', 'q']],
+  5: [['Cession à la jambe', 'pistes'], ['Principales parties du squelette', 'squelette'], ['Principaux groupes musculaires', 'muscles'], ['Obstacles de CSO', 'obstacles'], ['Principaux mors de filet', 'mors'], ['Lettres de la carrière', 'carriere'], ['Belle-face, ladre, types de pie', 'robes'], ['Bandes de repos', 'protections'], ['Transitions : qualités et défauts', 'q'], ['Habituation, renforcements, punition', 'q'], ['Digestion', 'q'], ['Numéro SIRE, puce et enregistrement en compétition', 'q']],
   6: [['Le pied et la ferrure en détail', 'pied'], ['Obstacles de cross', 'obstacles'], ['Matériel du travail monté : martingales, rênes allemandes', 'enrenements'], ['Mécanisme du reculer, allures défectueuses', 'allures'], ['Mise sur la main, impulsion, galop à faux', 'q'], ['Critères de jugement et notes d\'ensemble', 'q'], ['Principales maladies', 'q'], ['Travail du maréchal-ferrant', 'q'], ['Reproduction, de la saillie au sevrage', 'q'], ['Besoins alimentaires et état corporel', 'q']],
-  7: [['Épaule en dedans et rectitude', 'pistes'], ['Principaux défauts d\'aplomb', 'aplombs'], ['Rôle, effets et réglage de la bride', 'bride'], ['Matériel de longe et enrênements', 'enrenements'], ['Bandes de travail', 'protections'], ['Rationnement et aliments du commerce', 'q'], ['Effets du transport', 'q'], ['Lecture d\'un livret', 'q']] };
+  7: [['Épaule en dedans et rectitude', 'pistes'], ['Principaux défauts d\'aplomb', 'aplombs'], ['Rôle, effets et réglage de la bride', 'bride'], ['Matériel de longe et enrênements', 'enrenements'], ['Bandes de travail', 'protections'], ['Rationnement et aliments du commerce', 'q'], ['Effets du transport', 'q'], ['Lecture d’un livret', 'q'], ['Longues rênes et travail en main', 'q'], ['Dressage, obstacle et cross', 'q']] };
 function aller(h, rem) { if (location.hash.slice(1) === h) return route(); if (rem) { history.replaceState(null, '', '#' + h); route(); } else location.hash = h; }
 // ---------- hors connexion : l'essentiel tout de suite, le reste des modèles une fois la page tranquille
 if ('serviceWorker' in navigator && isSecureContext && self === top) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then(r => { const c = navigator.connection; if (!c?.saveData && c?.type !== 'cellular') setTimeout(() => r.active?.postMessage('tout'), 9000); }).catch(() => { });

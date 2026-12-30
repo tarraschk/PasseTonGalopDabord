@@ -6,12 +6,18 @@
 
 Du Galop 1 au Galop 7, révise en quelques minutes sur téléphone ou ordinateur. Tu peux choisir directement ton niveau et reprendre une leçon interrompue.
 
+La [banque de 1 439 QCM](https://tarraschk.github.io/PasseTonGalopDabord/#questions) propose au moins 200 questions par Galop. Recherche un mot-clé, filtre par niveau ou type de réponse et ouvre la question de ton choix. [Voir les thèmes, les effectifs et les sources](REFERENTIEL.md).
+
 ## Comment ça marche
 
 - **Apprendre** rassemble huit leçons de cinq questions par Galop. Quatre bonnes réponses valident la leçon.
 - **Réviser** reprend les erreurs, puis espace les rappels après les réussites. Les intervalles passent à 1, 3, 7, 14 et 30 jours.
 - **Ateliers 3D** propose 19 thèmes. Repère les os, choisis un outil de pansage, équipe le cheval ou observe une allure temps par temps. Sans WebGL, le jeu adapte les leçons et propose 15 ateliers.
 - **Examens** propose un examen blanc par Galop. Un score de 16/20 débloque une robe dans ton écurie.
+
+Les QCM à choix multiples indiquent combien de réponses sélectionner. La moitié des propositions sont exactes. Tu peux modifier ta sélection avant de valider. [Essayer la question sur les martingales](https://tarraschk.github.io/PasseTonGalopDabord/#qcm/o:yszowc).
+
+Les leçons privilégient les notions encore inédites. Deux tirages consécutifs de la même leçon, du quiz express ou du même examen évitent les identifiants de la série précédente. Le mode Réviser te propose en priorité les erreurs, même récentes.
 
 Choisis ton objectif quotidien de 10, 20 ou 40 XP en touchant le compteur. Retrouve tes réussites et les robes de ton cheval dans « Mon écurie ».
 
@@ -39,7 +45,16 @@ Modifier les sources dans `src/` puis relancer `python3 assembler.py`. Versionne
 | `ecole.js` et `ecole.css` | Accueil, navigation, parcours et écurie |
 | `lecons.js` et `progres.js` | Composition des séances, progression et rappels |
 | `data.js`, `data2.js`, `quiz.js` et `haut.js` | Repères, définitions et banque de questions |
+| `g1.txt` à `g7.txt` | 1 155 questions complémentaires classées par leçon |
 | `app.js`, `scene.js`, `pansage.js` et `secours.js` | Interactions, rendu, soins et mode sans WebGL |
+
+Chaque ligne d’un fichier de niveau contient sept champs séparés par des barres verticales. Respecter l’ordre suivant.
+
+```text
+numéro de leçon|thème|énoncé|bonne réponse|distracteur 1|distracteur 2|explication
+```
+
+Pour les choix multiples, les champs des réponses dans `haut.js` sont deux listes de même taille. La consigne, le compteur et la correction utilisent ces listes. Le septième champ facultatif conserve l’identifiant d’une question reformulée pour que sa progression soit préservée.
 
 ### Tests
 

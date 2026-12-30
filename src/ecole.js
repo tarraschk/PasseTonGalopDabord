@@ -177,6 +177,47 @@ function salles(){
     sansGL()&&el('p',{},'Mode simplifié · 15 ateliers disponibles. Les animations et les robes nécessitent WebGL.'),
     filtres,cartes);
 }
+// Explorer et retrouver un exercice précis, sans ouvrir de corrigé à l’avance.
+const rechercheQCM = { texte:'', niveau:'', format:'', limite:20 };
+function questions() {
+  const et = rechercheQCM;
+  const normaliser = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[’']/g,' ');
+  const niveau = el('select', {'aria-label':'Filtrer par Galop'}, el('option',{value:''},'Tous les Galops'),
+    nivs.map(n=>el('option',{value:n},'Galop '+n)));
+  const format = el('select', {'aria-label':'Filtrer par type de réponse'},
+    el('option',{value:''},'Tous les QCM'), el('option',{value:'simple'},'Réponse unique'),
+    el('option',{value:'multiple'},'Choix multiples'));
+  const champ = el('input',{type:'search',placeholder:'Rechercher un thème ou une question',
+    'aria-label':'Rechercher un thème ou une question', value:et.texte});
+  niveau.value = et.niveau;
+  format.value = et.format;
+  const resultat = el('p',{role:'status'}), liste = el('div',{class:'catalogue'});
+  const plus = btn('Afficher la suite',()=>{et.limite+=20;afficher();},null,'clair');
+  const index = QCM.map(q=>({q, texte:normaliser(q[1]+' '+q[2])})).sort((a,b)=>a.q[0]-b.q[0]);
+  function afficher() {
+    const mots = normaliser(et.texte).trim().split(/\s+/);
+    const lignes = index.filter(({q,texte})=>(!et.niveau || q[0]===Number(et.niveau)) &&
+      (!et.format || estMultiple(q.id)===(et.format==='multiple')) && mots.every(m=>texte.includes(m)));
+    resultat.textContent = lignes.length ? lignes.length.toLocaleString('fr-FR')+' QCM' : 'Aucun résultat. Essaie un autre mot ou élargis les filtres.';
+    liste.replaceChildren(...lignes.slice(0,et.limite).map(({q})=>
+      el('a',{href:'#qcm/'+q.id,class:'bloc rang'},
+        el('div',{},el('small',{},'Galop '+q[0]+' · '+q[1]+' · '+(estMultiple(q.id)?q[3].length+' réponses':'1 réponse')),
+           el('strong',{},q[2])),ic('fleche'))));
+    plus.hidden = lignes.length<=et.limite;
+  }
+  function filtrer() {
+    Object.assign(et,{texte:champ.value,niveau:niveau.value,format:format.value,limite:20});
+    afficher();
+  }
+  champ.oninput=filtrer;
+  niveau.onchange=format.onchange=filtrer;
+  afficher();
+  return el('div',{class:'colonne banque'},el('a',{href:'#examens',class:'texte-lien'},'Mes examens'),
+    titreDePage('Toutes les questions'),
+    el('div',{class:'recherche'},champ,niveau,format),resultat,liste,plus);
+}
+
+
 function examens(){
   const n=etat.niv;
   return el('div',{class:'colonne'},el('div',{class:'ligne'},titreDePage('Mes examens'),galopChoisi()),
@@ -184,9 +225,11 @@ function examens(){
      el('p',{},'20 questions de théorie et de pratique. Il faut 16 bonnes réponses pour réussir.'),
      el('div',{class:'etapes'},btn('Passer l’examen',()=>passer(n),'jouer'),btn('M’entraîner',()=>entrainer(n),null,'clair')))),
     el('section',{class:'bloc themes'},el('h2',{},'Réviser par thème'),
+       el('p',{},ecritsDuGalop(n).length+' QCM d’entraînement au Galop '+n+'. '),
+       el('a',{class:'texte-lien',href:'#questions'},'Explorer les '+QCM.length.toLocaleString('fr-FR')+' QCM',ic('fleche')),
        el('div',{class:'etapes'},btn('Théorie',()=>entrainer(n,'theorie'),'accueil','clair'),
         pile3D(n).length>2&&btn('Pratique 3D',()=>entrainer(n,'trois'),'ateliers','clair'),
-        n>3&&btn('Oral',()=>entrainer(n,'oral'),'examens','clair'),
+        n>3&&btn('Choix multiples',()=>entrainer(n,'multiple'),'examens','clair'),
         el('a',{href:'#programme',class:'texte-lien'},'Programme',ic('fleche')))),
     el('h2',{},'Mes meilleurs résultats'),el('div',{class:'catalogue'},nivs.map(g=>el('button',{class:'bloc rang',onclick(){
       etat.niv=g;sauver();route();
@@ -196,7 +239,9 @@ function examens(){
 function programme(){
   const n=etat.niv;
   return el('div',{class:'colonne'},el('div',{class:'ligne'},titreDePage('Programme'),galopChoisi()),
-    el('p',{},RESUME[n]),el('div',{class:'catalogue'},PROG[n].map(([t,a])=>el(AT[a]?'a':'div',{class:'bloc rang',href:AT[a]?'#'+a:null},
+    el('p',{},RESUME[n]),
+    el('p',{},ecritsDuGalop(n).length+' QCM originaux. Les questions ne sont ni fournies ni validées par la FFE. ',
+      el('a',{class:'texte-lien',href:'https://www.ffe.com/system/files/cavalier/documents/pdf/PROGRAMME_OFFICIEL_GALOPS_CAVALIER_1a7_PAR_MODULE.pdf#page='+(2*n+2)},'Programme officiel du Galop '+n)),el('div',{class:'catalogue'},PROG[n].map(([t,a])=>el(AT[a]?'a':'div',{class:'bloc rang',href:AT[a]?'#'+a:null},
       ic(AT[a]?a:'accueil'),el('b',{},t),el('span',{},AT[a]?'Atelier 3D':a==='q'?'Quiz':'En pratique'),AT[a]&&ic('fleche')))),
     el('div',{class:'etapes'},btn('Mes leçons',()=>aller('accueil')),btn('Examen blanc',()=>aller('examens'),null,'clair')));
 }
@@ -249,12 +294,12 @@ function effacer(){
     },null,'clair'));
 }
 function accueil(h){
-  const sections={accueil:()=>leChemin(etat.niv),ateliers:salles,reviser:listesRevisions,examens,ecurie,programme};
+  const sections={accueil:()=>leChemin(etat.niv),ateliers:salles,reviser:listesRevisions,examens,ecurie,programme,questions};
   if(!Object.hasOwn(sections,h)) h='accueil';
   const w=$('#accueil');
   jeton++;
   $('#app').hidden=true;$('#app').replaceChildren();app=null;w.hidden=false;
-  w.replaceChildren(enTete(h==='programme'?'accueil':h),el('main',{class:'principal'},sections[h]()));
+  w.replaceChildren(enTete(h==='programme'?'accueil':h==='questions'?'examens':h),el('main',{class:'principal'},sections[h]()));
   scrollTo(0,0);
   if(memoireSeule) $('.principal').prepend(el('p',{class:'alerte-memoire'},'Sauvegarde bloquée. Tes progrès restent disponibles sur cette page uniquement.'));
 }
@@ -265,6 +310,12 @@ function route(){
   surTape=null;
   if(st) st.battre.length=0;
   $$('.fantome').forEach(x=>x.remove());
+  if(h.startsWith('qcm/')) {
+    const id=h.slice(4);
+    if(!QC[id]) return accueil('questions');
+    history.replaceState(null,'','#parcours');
+    return lancer([qQcm(QC[id])],'Galop '+QC[id][0]+' · '+QC[id][1],'questions','banque',false);
+  }
   if(Object.hasOwn(AT,h)) return atelier(h);
   if(h==='parcours') return parcours();
   if(/^galop-[1-7]$/.test(h)) {

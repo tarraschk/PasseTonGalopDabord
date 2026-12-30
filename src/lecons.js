@@ -22,9 +22,8 @@ for (const q of [
   [2, 'Robes', 'Les poils paraissent blancs. Quel indice oriente vers un gris âgé ?', 'Une peau foncée sous les poils',
     ['Des sabots ferrés', 'Une crinière longue', 'Une queue courte'], 'Regarde notamment la peau autour des naseaux. Le gris conserve une peau foncée.']
 ]) {
-  q.id = 'q:' + hach(q[2]);
+  inscrire(q);
   QCM.push(q);
-  QC[q.id] = q;
 }
 
 // Un geste à revoir isolément ne doit pas obliger à refaire toute la séquence
@@ -49,8 +48,16 @@ for (const [id, question, reponse, autres] of [
 ]) {
   const geste = EQUIPER.find(x => x.id === id);
   const q = [geste.g, 'Équipement', question, reponse, autres, geste.def];
-  q.id = 'equiper:' + id;
-  QC[q.id] = q;
+  inscrire(q, 'equiper:' + id);
+  QCM.push(q);
+}
+
+// Les nouvelles entrées sont classées par leçon, même si leur thème est transversal.
+for (const [n, lecon, ...champs] of /*__BANQUE__*/) {
+  const q = [n, ...champs];
+  q.lecon = lecon;
+  inscrire(q);
+  QCM.push(q);
 }
 
 const COURS = (() => {
@@ -58,8 +65,8 @@ const COURS = (() => {
   // permettent de réutiliser un geste antérieur ou de cibler une région précise.
   function niveauDeCours(n) {
     return (titre, icone, conseil, themes, ateliers = {}, rappels = []) => {
-      const questions = (g, sujets) => [...QCM, ...ORAL]
-        .filter(q => q[0] === g && sujets.includes(q[1])).map(q => q.id);
+      const questions = (g, sujets) => QCM
+        .filter(q => !q.lecon && q[0] === g && sujets.includes(q[1])).map(q => q.id);
       const ids = questions(n, themes);
       for (const [a, noms] of Object.entries(ateliers)) {
         ids.push(...(noms === true ? idsAtelier(a, n, true) : noms.split(' ').map(p => a + ':' + p)));
@@ -83,7 +90,7 @@ const COURS = (() => {
       g1('La boîte de pansage', 'pansage',
         'L’étrille décolle les saletés, le bouchon les enlève et la brosse douce retire la poussière fine.',
         [], { pansage: true, cheval: 'sabot' }),
-      g1('Bai, alezan ou noir ?', 'robes',
+      g1('Robes et repères du club', 'robes',
         'Compare le corps, les crins et le bas des membres. Le bai a le corps brun et les crins noirs.',
         ['Robes'], { robes: true }),
       g1('Préparer la selle', 'selle',
@@ -103,19 +110,19 @@ const COURS = (() => {
       g2('La vie à l’écurie', 'ecurie',
         'Le foin sert à nourrir le cheval. La paille peut servir de litière.',
         ['Logement', 'Alimentation']),
-      g2('Les membres', 'cheval',
+      g2('Les membres et le travail à pied', 'cheval',
         'Sous le canon, retrouve le boulet, puis le paturon et la couronne juste au-dessus du sabot.',
         ['Membres'], { cheval: 'genou jarret canon boulet paturon couronne' }),
       g2('Prendre soin du poil', 'pansage',
         'Pour démêler les crins, commence par les pointes puis remonte peu à peu vers la racine.',
         ['Pansage'], { pansage: 'eponge peigne', cheval: 'rein flanc cotes criniere queue' }),
-      g2('Du gris au tacheté', 'robes',
+      g2('Robes et races', 'robes',
         'Observe les taches de près, puis la peau autour des naseaux. Un gris âgé peut sembler blanc.',
         ['Robes'], { robes: true }),
       g2('Seller et brider', 'equiper',
         'Repère le passage de sangle derrière le coude. Sur la selle, le petit quartier recouvre le couteau d’étrivière.',
         [], { selle: 'petit-quartier quartier sangle', cheval: 'passage-sangle', equiper: 'filet' }),
-      g2('Partager la piste', 'carriere',
+      g2('La piste et les disciplines', 'carriere',
         'Observe l’allure des autres cavaliers et leur sens de circulation avant de changer de direction.',
         ['Circulation', 'Aides', 'Figures']),
       g2('Tracer une figure', 'carriere',
@@ -123,10 +130,10 @@ const COURS = (() => {
         ['Figures'], { carriere: true }, [[2, 'Circulation']])
     ],
     3: [
-      g3('De la nuque à la gorge', 'cheval',
+      g3('La tête et le travail en main', 'cheval',
         'Les ganaches sont les bords de la mâchoire inférieure. L’auge est le creux entre les deux.',
         [], { cheval: 'nuque joue ganache auge menton gorge jugulaire' }),
-      g3('Les quatre membres', 'cheval',
+      g3('Les membres et leurs soins', 'cheval',
         'Le coude est sur l’antérieur. Sur le postérieur, cherche le grasset entre la cuisse et la jambe.',
         [], { cheval: 'pointe-epaule bras coude avant-bras tendon fanon chataigne hanche cuisse fesse grasset jambe pointe-jarret' }),
       g3('Sous le sabot', 'pied',
@@ -141,7 +148,7 @@ const COURS = (() => {
       g3('Le pas et le trot', 'allures',
         'Compte les posers. Au pas, les pieds se posent un par un. Au trot, ils vont par paires diagonales.',
         ['Allures', 'Trot enlevé', 'Posture'], { allures: true }),
-      g3('Conduire sa reprise', 'carriere',
+      g3('Parcours et disciplines', 'carriere',
         'La demi-volte commence par un demi-cercle. Dans la demi-volte renversée, le demi-cercle vient à la fin.',
         ['Aides', 'Posture', 'Obstacle', 'Disciplines'], { carriere: true }),
       g3('Races et vie au pré', 'ecurie',
@@ -152,10 +159,10 @@ const COURS = (() => {
       g4('Les trois temps du galop', 'allures',
         'Au galop à droite, l’antérieur droit se pose en dernier avant la phase de projection.',
         ['Galop'], { allures: true }, [[3, 'Allures']]),
-      g4('Incurver sur un cercle', 'carriere',
+      g4('Incurver et mobiliser', 'carriere',
         'Le pli concerne la tête et l’encolure. L’incurvation suit la courbe avec tout le corps.',
         ['Incurvation', 'Accord des aides'], { carriere: true }, [[3, 'Aides']]),
-      g4('Les mors simples', 'mors',
+      g4('Le mors et le contact', 'mors',
         'Regarde la forme des anneaux. Ils coulissent sur le filet à anneaux et restent fixes sur le mors à olives.',
         ['Embouchures'], { mors: true, filet: 'mors' }),
       g4('Protéger les membres', 'protections',
@@ -187,7 +194,7 @@ const COURS = (() => {
       g5('Comment le cheval apprend', 'livre',
         'Observe ce qui se passe juste après la réponse du cheval. La disparition d’une pression peut être une récompense.',
         ['Apprentissage']),
-      g5('Choisir le matériel', 'mors',
+      g5('Matériel et travail à pied', 'mors',
         'Sur un mors, observe les anneaux, puis compte les articulations entre les deux extrémités du canon.',
         ['Embouchures', 'Longe', 'Soins'], { mors: true, protections: true }),
       g5('Reconnaître un cheval', 'robes',
@@ -210,7 +217,7 @@ const COURS = (() => {
       g6('La reprise de dressage', 'carriere',
         'Dans une reprise, regarde d’abord la régularité des allures. L’impulsion peut rester présente à faible vitesse.',
         ['Reprise', 'Mise sur la main', 'Impulsion']),
-      g6('Les enrênements', 'enrenements',
+      g6('Enrênements et travail à pied', 'enrenements',
         'Suis les courroies du regard. Une martingale fixe va à la muserolle, celle à anneaux agit sur les rênes.',
         ['Enrênements', 'Longe'], { enrenements: true, mors: true }),
       g6('Reconnaître le cross', 'obstacles',
@@ -222,7 +229,7 @@ const COURS = (() => {
       g6('Évaluer les besoins', 'cheval',
         'L’état corporel s’apprécie à l’œil et au toucher. Les côtes et la base de la queue servent de repères.',
         ['État corporel', 'Besoins']),
-      g6('De la gestation au sevrage', 'ecurie',
+      g6('Poulain et identification', 'ecurie',
         'La gestation dure environ onze mois. Le premier lait de la jument s’appelle le colostrum.',
         ['Reproduction'])
     ],
@@ -233,16 +240,16 @@ const COURS = (() => {
       g7('Observer les aplombs', 'aplombs',
         'De face, regarde la direction des pieds. De profil, compare la position du genou à la verticale du membre.',
         ['Aplombs'], { aplombs: true }),
-      g7('Les tares des membres', 'protections',
+      g7('Membres et bandes de polo', 'protections',
         'Le nom d’une tare dépend notamment de sa position. Repère d’abord le canon, le jarret et le boulet.',
         ['Tares'], { protections: true, cheval: 'canon jarret boulet' }),
-      g7('Travailler en longe', 'enrenements',
+      g7('Longe et longues rênes', 'enrenements',
         'Le caveçon permet de fixer la longe sans agir sur la bouche. Le surfaix entoure le tronc.',
         ['Travail en longe'], { enrenements: true }),
-      g7('Rechercher la rectitude', 'pistes',
+      g7('Rectitude et tracé', 'pistes',
         'Observe les traces au sol. Sur une ligne droite comme sur un cercle, les postérieurs suivent les antérieurs.',
         ['Rectitude'], { pistes: 'droit' }, [[6, 'Impulsion']]),
-      g7('L’épaule en dedans', 'pistes',
+      g7('L’épaule en dedans et la reprise', 'pistes',
         'Les hanches restent sur la piste. Les épaules viennent à l’intérieur et le cheval se déplace sur trois pistes.',
         ['Épaule en dedans'], { pistes: 'epaule-dedans' }),
       g7('Construire une ration', 'soins',
@@ -254,6 +261,10 @@ const COURS = (() => {
     ]
   };
 })();
+
+for (const q of QCM) {
+  if (q.lecon) COURS[q[0]][q.lecon-1].ids.push(q.id);
+}
 
 // Index des identifiants réellement présents dans les données. Une ancienne
 // sauvegarde peut faire référence à des exercices supprimés depuis sa création.
@@ -270,7 +281,6 @@ function notionDisponible(id) {
 function questionRevision(id, n = etat.niv, actif = boite(id) > 0) {
   if (!notionDisponible(id)) return null;
   if (Object.hasOwn(QC, id)) {
-    if (id.startsWith('o:')) return { k: 'oral', q: id, id };
     return qQcm(QC[id]);
   }
   if (id === 'carriere:A') return qLettre('A');
@@ -283,30 +293,19 @@ function questionsLecon(n, index) {
   const cours = COURS[n]?.[index];
   if (!cours) return [];
   const ids = cours.ids.filter(notionDisponible);
-  const oral = tirer(ids.filter(id => id.startsWith('o:')), 1);
-  const texte = ids.filter(id => Object.hasOwn(QC, id) && !id.startsWith('o:'));
-  const reperes = ids.filter(id => !Object.hasOwn(QC, id));
-
-  // Les rappels ciblés sont utilisés uniquement si le thème est trop court
-  // ou si le navigateur ne sait pas montrer un atelier animé.
-  const places = 5 - oral.length;
-  const nbRappels = Math.max(0, places - reperes.length - texte.length);
-  if (nbRappels) {
-    const secours = cours.secours.filter(id => !id.startsWith('o:') && !ids.includes(id));
-    texte.push(...tirer(secours, nbRappels));
-  }
-  const nbReperes = Math.min(reperes.length, Math.max(places - texte.length, Math.ceil(places / 2)));
-  const visuels = tirer(reperes, nbReperes);
-  const ecrits = tirer(texte, places - visuels.length);
-  const questions = [];
-  let i = 0;
-  while (ecrits.length || visuels.length) {
-    if (ecrits.length) questions.push(questionRevision(ecrits.shift(), n));
-    if (visuels.length) {
-      const id = visuels.shift();
-      questions.push(questionRevision(id, n, (i++ + (boite(id) > 0 ? 1 : 0)) % 2 === 1));
+  return nouvelleSerie('lecon'+n+'-'+index, nouveaux => {
+    const pool = nouveaux(ids);
+    const visuels = tirer(pool.filter(id => !QC[id]), 2);
+    const texte = tirer(pool.filter(id => QC[id]), 5 - visuels.length);
+    const questions = [];
+    let rang = 0;
+    while (texte.length || visuels.length) {
+      if (texte.length) questions.push(questionRevision(texte.shift(), n));
+      if (visuels.length) {
+        const id = visuels.shift();
+        questions.push(questionRevision(id, n, (rang++ + (boite(id) > 0 ? 1 : 0)) % 2 === 1));
+      }
     }
-  }
-  if (oral.length) questions.push(questionRevision(oral[0], n));
-  return questions;
+    return questions;
+  });
 }

@@ -15,7 +15,10 @@ function lireEcole(s={}) {
   const jours = copier(s?.jours,(k,v)=>/^\d{1,6}$/.test(k)&&nombre(v));
   const objectif = [10,20,40].includes(s?.objectif) ? s.objectif : 20;
   const xp=Object.values(jours).reduce((a,b)=>a+b,0);
-  return {acquis,arrivees,sauvees,jours,objectif,xp};
+  const precedentes = copier(s?.precedentes,(k,v)=>
+    /^(?:(?:theorie|multiple|mixte|trois|express|examen)[1-7]|lecon[1-7]-[0-7])$/.test(k) &&
+    Array.isArray(v) && v.length<=20 && v.every(id=>niveauxNotions.has(id)));
+  return {acquis,arrivees,sauvees,jours,objectif,xp,precedentes};
 }
 etat.ecole=lireEcole(etat.ecole);
 const suivi=()=>etat.ecole;
@@ -63,6 +66,7 @@ function demarrer(n,i) {
     const regen=s.ids.map(id=>questionRevision(id,n));
     if(regen.every(Boolean)) {
       qs=regen;
+      suivi().precedentes['lecon'+cle]=s.ids;
       options.res=[...s.res];
       options.i=s.res.length;
       options.err=qs.slice(0,options.i).filter((_,k)=>!s.res[k]).map(q=>({q,titre:enonce(q),rep:solution(q)}));
@@ -74,14 +78,14 @@ function demarrer(n,i) {
 function versRevision(type='tout') {
   const {erreurs,rappels,avenir}=revisions();
   let l=type==='erreurs'?erreurs:type==='rappels'?rappels:type==='avenir'?avenir:[...erreurs,...rappels];
-  if (!l.length) return lancer(parcoursMixte(etat.niv).slice(0,5),'Quiz express','reviser','express');
+  if (!l.length) return lancer(quizExpress(etat.niv),'Quiz express','reviser','express');
   lancer(l.slice(0,5).map(x=>x.q),'Révision','reviser','revision');
 }
 function passer(n,r='examens') {
   etat.niv=n; sauver(); lancer(examen(n),'Examen du Galop '+n,r,'examen'+n,true);
 }
 function entrainer(n,type='mixte',r='examens') {
-  const qs=type==='oral'?oraux(n,5):type==='theorie'?theorie(n,10):type==='trois'?trois(n,10):parcoursMixte(n);
+  const qs=type==='multiple'?choixMultiples(n):type==='theorie'?theorie(n,10):type==='trois'?trois(n,10):parcoursMixte(n);
   lancer(qs,'Galop '+n,r,type+n);
 }
 function enregistrer(r) {
@@ -135,13 +139,13 @@ function bilan() {
     action('Repasser l’examen',()=>passer(n,r.retour));
   } else if (cle==='revision'||cle==='express') {
     const rev=revisions();
-    if(rev.erreurs.length+rev.rappels.length) action('Continuer à réviser',()=>versRevision());
+    action(rev.erreurs.length+rev.rappels.length?'Continuer à réviser':'Nouveau quiz express',()=>versRevision());
   } else {
     const [a,mode]=cle.split(':');
     if(AT[a]) action('Nouvel exercice',()=>lancer(serie(a,mode||'equiper'),AT[a].t,r.retour,cle));
-    else if(/^(theorie|oral|mixte|trois)/.test(cle)) action('Nouvelle séance',()=>entrainer(n,cle.slice(0,-1),r.retour));
+    else if(/^(theorie|multiple|mixte|trois)/.test(cle)) action('Nouvelle séance',()=>entrainer(n,cle.slice(0,-1),r.retour));
   }
-  action(r.retour==='accueil'?'Mon parcours':r.retour==='examens'?'Mes examens':r.retour==='reviser'?'Mes révisions':'Retour à l’atelier',
+  action(r.retour==='accueil'?'Mon parcours':r.retour==='examens'?'Mes examens':r.retour==='reviser'?'Mes révisions':r.retour==='questions'?'Toutes les questions':'Retour à l’atelier',
     ()=>aller(r.retour==='equiper'?'ateliers':r.retour));
   m.append(act);
   if(r.err.length) m.append(el('section',{class:'correction'},el('h2',{},'À retenir'),
